@@ -1,0 +1,201 @@
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { useNavigate } from 'react-router-dom';
+import { AlertCircle, ArrowRight, Lock, Mail } from 'lucide-react';
+import { useAuth } from '../auth/AuthContext';
+import type { AuthUser } from '../types';
+
+const loginSchema = z.object({
+  email: z.string().email('Enter a valid work email address'),
+  password: z.string().min(6, 'Password must be at least 6 characters'),
+});
+
+type LoginFormValues = z.infer<typeof loginSchema>;
+
+const DEMO_ACCOUNTS = [
+  {
+    label: 'Agency Admin',
+    roleDetail: 'Full internal operations & quotas',
+    email: 'admin@meridianmobility.org',
+    password: 'Password123!',
+  },
+  {
+    label: 'Operations Staff',
+    roleDetail: 'Document verification & screening',
+    email: 'staff@meridianmobility.org',
+    password: 'Password123!',
+  },
+  {
+    label: 'Partner: NordWerk GmbH',
+    roleDetail: 'Germany industrial & trades',
+    email: 'recruit@nordwerk.de',
+    password: 'Password123!',
+  },
+  {
+    label: 'Partner: GulfMed Group',
+    roleDetail: 'UAE & Qatar healthcare & hospitality',
+    email: 'talent@gulfmed.ae',
+    password: 'Password123!',
+  },
+];
+
+export function LoginPage() {
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: {
+      email: '',
+      password: '',
+    },
+  });
+
+  const routeAfterLogin = (user: AuthUser) => {
+    if (user.role === 'PARTNER_AGENCY') {
+      navigate('/partner/candidates', { replace: true });
+    } else {
+      navigate('/agency/dashboard', { replace: true });
+    }
+  };
+
+  const onSubmit = async (values: LoginFormValues) => {
+    setServerError(null);
+    try {
+      const user = await login(values);
+      routeAfterLogin(user);
+    } catch {
+      setServerError('Invalid credentials or inactive account. Please verify your email and password.');
+    }
+  };
+
+  const handleQuickDemo = async (email: string, password: string) => {
+    setValue('email', email);
+    setValue('password', password);
+    setServerError(null);
+    try {
+      const user = await login({ email, password });
+      routeAfterLogin(user);
+    } catch {
+      setServerError('Unable to sign in with the selected workspace account.');
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-4xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 bg-white border border-slate-200 rounded-lg overflow-hidden shadow-sm">
+        {/* Left brand & context column */}
+        <div className="lg:col-span-5 bg-slate-900 text-slate-100 p-8 flex flex-col justify-between">
+          <div>
+            <h1 className="font-display text-2xl font-bold tracking-tight text-white">
+              Meridian Mobility
+            </h1>
+            <p className="mt-3 text-sm text-slate-300 leading-relaxed">
+              Foreign employment operations, verified compliance vaults, and exclusive partner
+              recruitment pipelines.
+            </p>
+          </div>
+
+          <div className="mt-10 pt-6 border-t border-slate-800 space-y-3">
+            <p className="text-xs font-medium text-slate-400">Role-Scoped Portals</p>
+            <div className="space-y-2 text-xs text-slate-300">
+              <p>Internal Agency — Document verification, expiry monitoring, and partner quotas</p>
+              <p>Partner Agency — Exclusive candidate pool, on-demand video/CV review, and atomic picks</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Right sign-in form */}
+        <div className="lg:col-span-7 p-8">
+          <h2 className="font-display text-xl font-semibold text-slate-900">Sign in to your workspace</h2>
+          <p className="text-sm text-slate-500 mt-1">
+            Use your agency credentials or select a pre-configured role below.
+          </p>
+
+          {serverError && (
+            <div className="mt-4 p-3 rounded-md bg-red-50 border border-red-200 flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 text-red-600 mt-0.5 shrink-0" />
+              <p className="text-xs text-red-800">{serverError}</p>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4">
+            <div>
+              <label htmlFor="email" className="block text-xs font-medium text-slate-700 mb-1">
+                Work Email
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  id="email"
+                  type="email"
+                  autoComplete="email"
+                  {...register('email')}
+                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-600 focus:border-sky-600"
+                  placeholder="name@organization.org"
+                />
+              </div>
+              {errors.email && <p className="mt-1 text-xs text-red-600">{errors.email.message}</p>}
+            </div>
+
+            <div>
+              <label htmlFor="password" className="block text-xs font-medium text-slate-700 mb-1">
+                Password
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  id="password"
+                  type="password"
+                  autoComplete="current-password"
+                  {...register('password')}
+                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-600 focus:border-sky-600"
+                  placeholder="Enter password"
+                />
+              </div>
+              {errors.password && (
+                <p className="mt-1 text-xs text-red-600">{errors.password.message}</p>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-sky-700 hover:bg-sky-800 disabled:opacity-60 text-white text-sm font-medium rounded-md transition-colors"
+            >
+              {isSubmitting ? 'Authenticating...' : 'Sign In'}
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </form>
+
+          {/* Role quick access for evaluation */}
+          <div className="mt-7 pt-6 border-t border-slate-200">
+            <p className="text-xs font-medium text-slate-600 mb-3">Quick Role Access</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {DEMO_ACCOUNTS.map((acc) => (
+                <button
+                  key={acc.email}
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => void handleQuickDemo(acc.email, acc.password)}
+                  className="text-left p-2.5 rounded-md border border-slate-200 hover:border-sky-600 hover:bg-sky-50/40 transition-colors"
+                >
+                  <p className="text-xs font-semibold text-slate-900">{acc.label}</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5 truncate">{acc.roleDetail}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
