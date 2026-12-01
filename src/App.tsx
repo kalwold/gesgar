@@ -6,10 +6,12 @@ import { ToastProvider } from './components/ToastContext';
 import { InternalAgencyLayout } from './layouts/InternalAgencyLayout';
 import { PartnerPortalLayout } from './layouts/PartnerPortalLayout';
 import { LoginPage } from './pages/LoginPage';
+import { RegisterPage } from './pages/RegisterPage';
 import { ApplicantProfilePage } from './pages/agency/ApplicantProfilePage';
 import { ApplicantsDirectoryPage } from './pages/agency/ApplicantsDirectoryPage';
 import { DashboardPage } from './pages/agency/DashboardPage';
 import { PartnerAgenciesPage } from './pages/agency/PartnerAgenciesPage';
+import { UsersPage } from './pages/agency/UsersPage';
 import { PartnerCandidateDetailPage } from './pages/partner/PartnerCandidateDetailPage';
 import { PartnerCandidatesPage } from './pages/partner/PartnerCandidatesPage';
 import { PartnerMyPicksPage } from './pages/partner/PartnerMyPicksPage';
@@ -51,6 +53,7 @@ export default function App() {
           <AuthProvider>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
               <Route path="/" element={<RoleLandingRedirect />} />
 
               {/* Internal Agency Portal (ADMIN & STAFF) */}
@@ -60,6 +63,13 @@ export default function App() {
                   <Route path="/agency/applicants" element={<ApplicantsDirectoryPage />} />
                   <Route path="/agency/applicants/:id" element={<ApplicantProfilePage />} />
                   <Route path="/agency/partners" element={<PartnerAgenciesPage />} />
+                </Route>
+              </Route>
+
+              {/* Admin-Only System Routes */}
+              <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
+                <Route element={<InternalAgencyLayout />}>
+                  <Route path="/agency/users" element={<UsersPage />} />
                 </Route>
               </Route>
 

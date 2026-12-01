@@ -48,6 +48,63 @@ export interface AuthResponse {
   user: AuthUser;
 }
 
+export type UserStatus = 'ACTIVE' | 'SUSPENDED';
+
+export interface SystemUser extends AuthUser {
+  status: UserStatus;
+  createdAt?: string;
+  lastLoginAt?: string | null;
+}
+
+export interface RegisterPartnerRequest {
+  fullName: string;
+  email: string;
+  password: string;
+  agencyName: string;
+  registrationNumber: string;
+  country: string;
+  contactPhone?: string;
+  allowedCountries: string[];
+  allowedCategories: string[];
+}
+
+export interface CreatePartnerAgencyRequest {
+  name: string;
+  registrationNumber: string;
+  country: string;
+  contactPerson: string;
+  contactEmail: string;
+  contactPhone?: string;
+  allowedCountries: string[];
+  allowedCategories: string[];
+  initialUserPassword?: string;
+}
+
+export interface UpdatePartnerAgencyRequest {
+  name?: string;
+  country?: string;
+  contactPerson?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  allowedCountries?: string[];
+  allowedCategories?: string[];
+}
+
+export interface CreateUserRequest {
+  fullName: string;
+  email: string;
+  password: string;
+  role: UserRole;
+  agencyId?: string;
+}
+
+export interface UpdateUserRequest {
+  fullName?: string;
+  role?: UserRole;
+  agencyId?: string;
+  status?: UserStatus;
+}
+
 export interface ApplicantDocument {
   id: string;
   applicantId: string;
@@ -130,6 +187,8 @@ export interface PartnerDemandQuota {
   deadlineDate: string;
 }
 
+export type PartnerAgencyStatus = 'ACTIVE' | 'PENDING_APPROVAL' | 'SUSPENDED';
+
 export interface PartnerAgency {
   id: string;
   name: string;
@@ -137,12 +196,14 @@ export interface PartnerAgency {
   country: string;
   contactPerson: string;
   contactEmail: string;
+  contactPhone?: string;
   allowedCountries: string[];
   allowedCategories: string[];
   activeHoldsCount: number;
   confirmedPicksCount: number;
   deployedCount: number;
-  status: 'ACTIVE' | 'SUSPENDED';
+  status: PartnerAgencyStatus;
+  registeredAt?: string;
   quotas: PartnerDemandQuota[];
 }
 

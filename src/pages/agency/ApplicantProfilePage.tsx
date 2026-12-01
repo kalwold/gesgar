@@ -488,7 +488,7 @@ export function ApplicantProfilePage() {
                 </div>
 
                 <div>
-                  <h3 className="text-xs font-semibold text-slate-500 mb-1.5">Verified Trade Skills</h3>
+                  <h3 className="text-xs font-semibold text-slate-500 mb-1.5">Verified Housekeeping &amp; Care Skills</h3>
                   <p className="text-sm text-slate-800">{applicant.skills.join(' · ')}</p>
                 </div>
 

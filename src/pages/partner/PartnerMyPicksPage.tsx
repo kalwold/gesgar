@@ -113,7 +113,7 @@ export function PartnerMyPicksPage() {
       pushToast({
         variant: 'success',
         title: 'Interview request sent',
-        description: `Meridian Mobility will coordinate interview for ${updated.applicant.fullName}.`,
+        description: `Gesgar will coordinate interview for ${updated.applicant.fullName}.`,
       });
       setInterviewTarget(null);
       reset();
@@ -376,11 +376,11 @@ export function PartnerMyPicksPage() {
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Panel &amp; Technical Assessment Notes
+                  Household &amp; Interview Assessment Notes
                 </label>
                 <textarea
                   rows={3}
-                  placeholder="Specify trade test questions, panel members, or interpreter needs..."
+                  placeholder="Specify household duties, cooking/childcare needs, or interpreter preferences..."
                   {...register('notes')}
                   className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
                 />

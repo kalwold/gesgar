@@ -6,11 +6,14 @@ import type {
   ApplicantFilterParams,
   AuthResponse,
   CompleteUploadRequest,
+  CreatePartnerAgencyRequest,
+  CreateUserRequest,
   DashboardSummary,
   DocumentType,
   LoginRequest,
   PagedResponse,
   PartnerAgency,
+  PartnerAgencyStatus,
   PartnerCandidateFilterParams,
   PartnerDemandQuota,
   PartnerPickRecord,
@@ -18,12 +21,20 @@ import type {
   PresignedUploadRequest,
   PresignedUploadResponse,
   PresignedUrlResponse,
+  RegisterPartnerRequest,
+  SystemUser,
+  UpdatePartnerAgencyRequest,
+  UpdateUserRequest,
   VerificationStatus,
 } from '../types';
 
 export const authApi = {
   login: async (payload: LoginRequest): Promise<AuthResponse> => {
     const { data } = await apiClient.post<AuthResponse>('/api/auth/login', payload);
+    return data;
+  },
+  register: async (payload: RegisterPartnerRequest): Promise<AuthResponse> => {
+    const { data } = await apiClient.post<AuthResponse>('/api/auth/register', payload);
     return data;
   },
   refresh: async (): Promise<AuthResponse> => {
@@ -179,6 +190,19 @@ export const agenciesApi = {
     const { data } = await apiClient.get<PartnerAgency[]>('/api/agencies');
     return data;
   },
+  create: async (
+    payload: CreatePartnerAgencyRequest,
+  ): Promise<{ agency: PartnerAgency; createdUser?: SystemUser }> => {
+    const { data } = await apiClient.post<{ agency: PartnerAgency; createdUser?: SystemUser }>(
+      '/api/agencies',
+      payload,
+    );
+    return data;
+  },
+  update: async (agencyId: string, payload: UpdatePartnerAgencyRequest): Promise<PartnerAgency> => {
+    const { data } = await apiClient.patch<PartnerAgency>(`/api/agencies/${agencyId}`, payload);
+    return data;
+  },
   createQuota: async (
     agencyId: string,
     payload: Omit<PartnerDemandQuota, 'id' | 'agencyId' | 'filledCount'>,
@@ -186,8 +210,31 @@ export const agenciesApi = {
     const { data } = await apiClient.post<PartnerDemandQuota>(`/api/agencies/${agencyId}/quotas`, payload);
     return data;
   },
-  toggleAgencyStatus: async (agencyId: string, status: 'ACTIVE' | 'SUSPENDED'): Promise<PartnerAgency> => {
+  toggleAgencyStatus: async (agencyId: string, status: PartnerAgencyStatus): Promise<PartnerAgency> => {
     const { data } = await apiClient.patch<PartnerAgency>(`/api/agencies/${agencyId}/status`, { status });
+    return data;
+  },
+};
+
+export const usersApi = {
+  list: async (params?: { search?: string; role?: string; status?: string }): Promise<SystemUser[]> => {
+    const { data } = await apiClient.get<SystemUser[]>('/api/users', { params });
+    return data;
+  },
+  create: async (payload: CreateUserRequest): Promise<SystemUser> => {
+    const { data } = await apiClient.post<SystemUser>('/api/users', payload);
+    return data;
+  },
+  update: async (id: string, payload: UpdateUserRequest): Promise<SystemUser> => {
+    const { data } = await apiClient.patch<SystemUser>(`/api/users/${id}`, payload);
+    return data;
+  },
+  resetPassword: async (id: string, password: string): Promise<{ ok: boolean }> => {
+    const { data } = await apiClient.patch<{ ok: boolean }>(`/api/users/${id}/password`, { password });
+    return data;
+  },
+  remove: async (id: string): Promise<{ deleted: boolean }> => {
+    const { data } = await apiClient.delete<{ deleted: boolean }>(`/api/users/${id}`);
     return data;
   },
 };

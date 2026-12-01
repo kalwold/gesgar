@@ -87,12 +87,12 @@ export function ApplicantsDirectoryPage() {
   } = useForm<CreateApplicantValues>({
     resolver: zodResolver(createApplicantSchema) as never,
     defaultValues: {
-      gender: 'MALE',
+      gender: 'FEMALE',
       nationality: 'Philippines',
-      jobCategory: 'Industrial & Welding',
-      educationLevel: 'Vocational Diploma',
+      jobCategory: 'Live-In Housemaid',
+      educationLevel: 'Secondary Certificate',
       experienceYears: 4,
-      expectedSalaryUsd: 2100,
+      expectedSalaryUsd: 750,
     },
   });
 
@@ -212,11 +212,11 @@ export function ApplicantsDirectoryPage() {
               aria-label="Filter by job category"
             >
               <option value="">All Categories</option>
-              <option value="Industrial & Welding">Industrial &amp; Welding</option>
-              <option value="Healthcare">Healthcare</option>
-              <option value="Electrical & HVAC">Electrical &amp; HVAC</option>
-              <option value="Hospitality & Culinary">Hospitality &amp; Culinary</option>
-              <option value="Logistics & Transport">Logistics &amp; Transport</option>
+              <option value="Live-In Housemaid">Live-In Housemaid</option>
+              <option value="General Housekeeping">General Housekeeping</option>
+              <option value="Housekeeper & Childcare">Housekeeper &amp; Childcare</option>
+              <option value="Housekeeper & Elderly Care">Housekeeper &amp; Elderly Care</option>
+              <option value="Villa & Estate Housekeeping">Villa &amp; Estate Housekeeping</option>
             </select>
           </div>
 
@@ -228,11 +228,12 @@ export function ApplicantsDirectoryPage() {
               aria-label="Filter by target country"
             >
               <option value="">All Countries</option>
-              <option value="Germany">Germany</option>
               <option value="UAE">UAE</option>
+              <option value="Saudi Arabia">Saudi Arabia</option>
               <option value="Qatar">Qatar</option>
-              <option value="Netherlands">Netherlands</option>
+              <option value="Kuwait">Kuwait</option>
               <option value="Singapore">Singapore</option>
+              <option value="Cyprus">Cyprus</option>
             </select>
           </div>
 
@@ -269,8 +270,9 @@ export function ApplicantsDirectoryPage() {
               >
                 <option value="">Any</option>
                 <option value="English">English</option>
-                <option value="German">German</option>
                 <option value="Arabic">Arabic</option>
+                <option value="Tagalog">Tagalog</option>
+                <option value="Mandarin">Mandarin</option>
               </select>
             </div>
 
@@ -486,18 +488,18 @@ export function ApplicantsDirectoryPage() {
                     {...register('jobCategory')}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md bg-white"
                   >
-                    <option value="Industrial & Welding">Industrial &amp; Welding</option>
-                    <option value="Healthcare">Healthcare</option>
-                    <option value="Electrical & HVAC">Electrical &amp; HVAC</option>
-                    <option value="Hospitality & Culinary">Hospitality &amp; Culinary</option>
-                    <option value="Logistics & Transport">Logistics &amp; Transport</option>
+                    <option value="Live-In Housemaid">Live-In Housemaid</option>
+                    <option value="General Housekeeping">General Housekeeping</option>
+                    <option value="Housekeeper & Childcare">Housekeeper &amp; Childcare</option>
+                    <option value="Housekeeper & Elderly Care">Housekeeper &amp; Elderly Care</option>
+                    <option value="Villa & Estate Housekeeping">Villa &amp; Estate Housekeeping</option>
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">Job Title</label>
                   <input
                     {...register('jobTitle')}
-                    placeholder="e.g. Certified 6G TIG Welder"
+                    placeholder="e.g. Experienced Live-In Housemaid & Cook"
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
                   />
                 </div>
@@ -544,7 +546,7 @@ export function ApplicantsDirectoryPage() {
                   </label>
                   <input
                     {...register('skillsText')}
-                    placeholder="TIG Welding, Blueprint Reading, Safety ISO"
+                    placeholder="Deep Cleaning, Laundry & Ironing, Kitchen Prep"
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
                   />
                 </div>
@@ -554,7 +556,7 @@ export function ApplicantsDirectoryPage() {
                   </label>
                   <input
                     {...register('countriesText')}
-                    placeholder="Germany, Netherlands"
+                    placeholder="UAE, Saudi Arabia, Qatar"
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
                   />
                 </div>

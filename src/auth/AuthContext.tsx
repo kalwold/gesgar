@@ -2,13 +2,14 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { useNavigate } from 'react-router-dom';
 import { registerAuthCallbacks, setAccessToken } from '../api/client';
 import { authApi } from '../api/services';
-import type { AuthResponse, AuthUser, LoginRequest } from '../types';
+import type { AuthResponse, AuthUser, LoginRequest, RegisterPartnerRequest } from '../types';
 
 interface AuthContextValue {
   user: AuthUser | null;
   isAuthenticated: boolean;
   isInitializing: boolean;
   login: (credentials: LoginRequest) => Promise<AuthUser>;
+  register: (payload: RegisterPartnerRequest) => Promise<AuthUser>;
   logout: () => Promise<void>;
 }
 
@@ -72,6 +73,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [handleAuthSuccess],
   );
 
+  const register = useCallback(
+    async (payload: RegisterPartnerRequest): Promise<AuthUser> => {
+      const auth = await authApi.register(payload);
+      handleAuthSuccess(auth);
+      return auth.user;
+    },
+    [handleAuthSuccess],
+  );
+
   const logout = useCallback(async () => {
     try {
       await authApi.logout();
@@ -91,6 +101,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated: Boolean(user),
         isInitializing,
         login,
+        register,
         logout,
       }}
     >

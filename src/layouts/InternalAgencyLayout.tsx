@@ -5,21 +5,25 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  ShieldCheck,
   Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 
-const NAV_ITEMS = [
-  { to: '/agency/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/agency/applicants', label: 'Applicants Directory', icon: Users },
-  { to: '/agency/partners', label: 'Partner Agencies', icon: Building2 },
+const BASE_NAV_ITEMS = [
+  { to: '/agency/dashboard', label: 'Dashboard', icon: LayoutDashboard, adminOnly: false },
+  { to: '/agency/applicants', label: 'Applicants Directory', icon: Users, adminOnly: false },
+  { to: '/agency/partners', label: 'Partner Agencies', icon: Building2, adminOnly: false },
+  { to: '/agency/users', label: 'User Management', icon: ShieldCheck, adminOnly: true },
 ];
 
 export function InternalAgencyLayout() {
   const { user, logout } = useAuth();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const navItems = BASE_NAV_ITEMS.filter((item) => !item.adminOnly || user?.role === 'ADMIN');
 
   const getBreadcrumb = () => {
     if (location.pathname.startsWith('/agency/applicants/')) {
@@ -31,6 +35,9 @@ export function InternalAgencyLayout() {
     if (location.pathname.startsWith('/agency/partners')) {
       return 'Agency Operations / Partner Agencies & Quotas';
     }
+    if (location.pathname.startsWith('/agency/users')) {
+      return 'Agency Operations / Users & Access Provisioning';
+    }
     return 'Agency Operations / Executive Dashboard';
   };
 
@@ -40,12 +47,12 @@ export function InternalAgencyLayout() {
       <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-slate-900 text-slate-100 border-r border-slate-800">
         <div className="h-14 flex items-center px-5 border-b border-slate-800">
           <span className="font-display text-base font-semibold tracking-tight text-white whitespace-nowrap">
-            Meridian Mobility
+            Gesgar
           </span>
         </div>
 
         <nav className="flex-1 px-3 py-5 space-y-1" aria-label="Agency navigation">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink
@@ -94,7 +101,7 @@ export function InternalAgencyLayout() {
           <aside className="relative w-64 max-w-xs bg-slate-900 text-slate-100 flex flex-col z-50">
             <div className="h-14 flex items-center justify-between px-5 border-b border-slate-800">
               <span className="font-display text-base font-semibold text-white">
-                Meridian Mobility
+               Gesgar
               </span>
               <button
                 type="button"
@@ -106,7 +113,7 @@ export function InternalAgencyLayout() {
               </button>
             </div>
             <nav className="flex-1 px-3 py-4 space-y-1">
-              {NAV_ITEMS.map((item) => {
+              {navItems.map((item) => {
                 const Icon = item.icon;
                 return (
                   <NavLink

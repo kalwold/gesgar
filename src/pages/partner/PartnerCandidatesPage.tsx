@@ -106,11 +106,11 @@ export function PartnerCandidatesPage() {
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md bg-white"
             >
               <option value="">All Categories</option>
-              <option value="Industrial & Welding">Industrial &amp; Welding</option>
-              <option value="Healthcare">Healthcare</option>
-              <option value="Electrical & HVAC">Electrical &amp; HVAC</option>
-              <option value="Hospitality & Culinary">Hospitality &amp; Culinary</option>
-              <option value="Logistics & Transport">Logistics &amp; Transport</option>
+              <option value="Live-In Housemaid">Live-In Housemaid</option>
+              <option value="General Housekeeping">General Housekeeping</option>
+              <option value="Housekeeper & Childcare">Housekeeper &amp; Childcare</option>
+              <option value="Housekeeper & Elderly Care">Housekeeper &amp; Elderly Care</option>
+              <option value="Villa & Estate Housekeeping">Villa &amp; Estate Housekeeping</option>
             </select>
           </div>
 
@@ -157,8 +157,9 @@ export function PartnerCandidatesPage() {
             >
               <option value="">Any Language</option>
               <option value="English">English</option>
-              <option value="German">German</option>
               <option value="Arabic">Arabic</option>
+              <option value="Tagalog">Tagalog</option>
+              <option value="Mandarin">Mandarin</option>
             </select>
           </div>
 
@@ -184,7 +185,7 @@ export function PartnerCandidatesPage() {
                 onChange={(e) => setHasVideo(e.target.checked)}
                 className="rounded border-slate-300 text-sky-700 focus:ring-sky-600"
               />
-              Has Intro / Trade Skill Video
+              Has Intro / Housekeeping Skill Video
             </label>
           </div>
         </aside>

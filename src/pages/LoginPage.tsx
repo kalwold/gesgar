@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import axios from 'axios';
 import { AlertCircle, ArrowRight, Lock, Mail } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import type { AuthUser } from '../types';
@@ -17,26 +18,26 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 const DEMO_ACCOUNTS = [
   {
     label: 'Agency Admin',
-    roleDetail: 'Full internal operations & quotas',
+    roleDetail: 'Full housekeeping ops & quotas',
     email: 'admin@meridianmobility.org',
     password: 'Password123!',
   },
   {
     label: 'Operations Staff',
-    roleDetail: 'Document verification & screening',
+    roleDetail: 'Document & medical clearance screening',
     email: 'staff@meridianmobility.org',
     password: 'Password123!',
   },
   {
-    label: 'Partner: NordWerk GmbH',
-    roleDetail: 'Germany industrial & trades',
-    email: 'recruit@nordwerk.de',
+    label: 'Partner: Al-Zahra Domestic',
+    roleDetail: 'UAE & Saudi Arabia household staffing',
+    email: 'recruit@alzahradomestic.ae',
     password: 'Password123!',
   },
   {
-    label: 'Partner: GulfMed Group',
-    roleDetail: 'UAE & Qatar healthcare & hospitality',
-    email: 'talent@gulfmed.ae',
+    label: 'Partner: EuroHome Staffing',
+    roleDetail: 'Singapore, Cyprus & EU housekeeping',
+    email: 'talent@eurohomestaffing.com',
     password: 'Password123!',
   },
 ];
@@ -72,8 +73,13 @@ export function LoginPage() {
     try {
       const user = await login(values);
       routeAfterLogin(user);
-    } catch {
-      setServerError('Invalid credentials or inactive account. Please verify your email and password.');
+    } catch (err) {
+      const msg = axios.isAxiosError(err)
+        ? (err.response?.data as { message?: string } | undefined)?.message
+        : undefined;
+      setServerError(
+        msg || 'Invalid credentials or inactive account. Please verify your email and password.',
+      );
     }
   };
 
@@ -84,8 +90,11 @@ export function LoginPage() {
     try {
       const user = await login({ email, password });
       routeAfterLogin(user);
-    } catch {
-      setServerError('Unable to sign in with the selected workspace account.');
+    } catch (err) {
+      const msg = axios.isAxiosError(err)
+        ? (err.response?.data as { message?: string } | undefined)?.message
+        : undefined;
+      setServerError(msg || 'Unable to sign in with the selected workspace account.');
     }
   };
 
@@ -96,19 +105,19 @@ export function LoginPage() {
         <div className="lg:col-span-5 bg-slate-900 text-slate-100 p-8 flex flex-col justify-between">
           <div>
             <h1 className="font-display text-2xl font-bold tracking-tight text-white">
-              Meridian Mobility
+              Gesgar
             </h1>
             <p className="mt-3 text-sm text-slate-300 leading-relaxed">
-              Foreign employment operations, verified compliance vaults, and exclusive partner
-              recruitment pipelines.
+              International housekeeping &amp; housemaid placement operations, verified compliance
+              vaults, and exclusive partner recruitment pipelines.
             </p>
           </div>
 
           <div className="mt-10 pt-6 border-t border-slate-800 space-y-3">
             <p className="text-xs font-medium text-slate-400">Role-Scoped Portals</p>
             <div className="space-y-2 text-xs text-slate-300">
-              <p>Internal Agency — Document verification, expiry monitoring, and partner quotas</p>
-              <p>Partner Agency — Exclusive candidate pool, on-demand video/CV review, and atomic picks</p>
+              <p>Internal Agency — Housemaid passport, medical, and police clearance verification</p>
+              <p>Partner Agency — Exclusive domestic candidate pool, intro videos, and atomic picks</p>
             </div>
           </div>
         </div>
@@ -175,6 +184,16 @@ export function LoginPage() {
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
+
+          <div className="mt-4 flex items-center justify-between text-xs text-slate-600">
+            <span>New overseas recruitment partner?</span>
+            <Link
+              to="/register"
+              className="font-semibold text-sky-700 hover:text-sky-800 whitespace-nowrap"
+            >
+              Register a Partner Agency
+            </Link>
+          </div>
 
           {/* Role quick access for evaluation */}
           <div className="mt-7 pt-6 border-t border-slate-200">

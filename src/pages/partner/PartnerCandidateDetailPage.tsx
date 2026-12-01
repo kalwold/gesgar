@@ -268,7 +268,7 @@ export function PartnerCandidateDetailPage() {
               <div className="flex items-center gap-2">
                 <Film className="w-4 h-4 text-sky-700" />
                 <h2 className="text-xs font-semibold text-slate-900">
-                  Intro &amp; Trade Skill Video (Presigned Stream)
+                  Intro &amp; Housekeeping Skill Video (Presigned Stream)
                 </h2>
               </div>
               {candidate.videoDocumentId && (
@@ -462,7 +462,7 @@ export function PartnerCandidateDetailPage() {
                 <p>
                   {pickMode === 'HOLD'
                     ? 'Reserving this candidate places an exclusive 24-hour hold. They will immediately disappear from all other partner agencies while your hiring team reviews.'
-                    : 'Confirming this pick immediately assigns this candidate exclusively to your agency and notifies Meridian Mobility to initiate contract & visa processing.'}
+                    : 'Confirming this pick immediately assigns this candidate exclusively to your agency and notifies Gesgar to initiate contract & visa processing.'}
                 </p>
               </div>
 
@@ -474,7 +474,7 @@ export function PartnerCandidateDetailPage() {
                   rows={2}
                   value={pickNotes}
                   onChange={(e) => setPickNotes(e.target.value)}
-                  placeholder="e.g., Shortlisted for Munich facility Q1 intake..."
+                  placeholder="e.g., Shortlisted for Dubai family residence placement..."
                   className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
                 />
               </div>

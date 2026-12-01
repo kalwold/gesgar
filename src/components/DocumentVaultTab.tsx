@@ -67,7 +67,7 @@ const DOCUMENT_CATEGORIES: Array<{
   },
   {
     type: 'INTRO_VIDEO',
-    title: 'Intro & Trade Skill Video',
+    title: 'Intro & Housekeeping Skill Video',
     acceptedMime: '.mp4,.webm,.mov,video/*',
     maxMb: 100,
     requiresExpiry: false,

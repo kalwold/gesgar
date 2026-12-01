@@ -33,6 +33,27 @@ if (!fs.existsSync(UPLOAD_DIR)) {
 interface StoredUser extends AuthUser {
   passwordSalt: string;
   passwordHash: string;
+  status: 'ACTIVE' | 'SUSPENDED';
+  createdAt?: string;
+  lastLoginAt?: string | null;
+}
+
+function toPublicUser(u: StoredUser): AuthUser & {
+  status: 'ACTIVE' | 'SUSPENDED';
+  createdAt?: string;
+  lastLoginAt?: string | null;
+} {
+  return {
+    id: u.id,
+    email: u.email,
+    fullName: u.fullName,
+    role: u.role,
+    agencyId: u.agencyId,
+    agencyName: u.agencyName,
+    status: u.status,
+    createdAt: u.createdAt,
+    lastLoginAt: u.lastLoginAt ?? null,
+  };
 }
 
 function hashPassword(password: string, salt?: string): { salt: string; hash: string } {
@@ -150,6 +171,9 @@ const USERS: StoredUser[] = [
     email: 'admin@meridianmobility.org',
     fullName: 'Claire Vance',
     role: 'ADMIN',
+    status: 'ACTIVE',
+    createdAt: '2026-01-12T08:30:00.000Z',
+    lastLoginAt: '2026-11-30T14:15:00.000Z',
     passwordSalt: demoPass.salt,
     passwordHash: demoPass.hash,
   },
@@ -158,26 +182,35 @@ const USERS: StoredUser[] = [
     email: 'staff@meridianmobility.org',
     fullName: 'Daniel Okafor',
     role: 'STAFF',
+    status: 'ACTIVE',
+    createdAt: '2026-02-04T10:00:00.000Z',
+    lastLoginAt: '2026-11-29T16:40:00.000Z',
     passwordSalt: demoPass.salt,
     passwordHash: demoPass.hash,
   },
   {
-    id: 'usr-partner-nordwerk',
-    email: 'recruit@nordwerk.de',
-    fullName: 'Henrik Weber',
+    id: 'usr-partner-alzahra',
+    email: 'recruit@alzahradomestic.ae',
+    fullName: 'Layla Al-Mansoor',
     role: 'PARTNER_AGENCY',
-    agencyId: 'ag-nordwerk',
-    agencyName: 'NordWerk Industrial GmbH',
+    agencyId: 'ag-alzahra',
+    agencyName: 'Al-Zahra Domestic Staffing LLC',
+    status: 'ACTIVE',
+    createdAt: '2026-03-18T09:15:00.000Z',
+    lastLoginAt: '2026-11-30T11:20:00.000Z',
     passwordSalt: demoPass.salt,
     passwordHash: demoPass.hash,
   },
   {
-    id: 'usr-partner-gulfmed',
-    email: 'talent@gulfmed.ae',
-    fullName: 'Nadia Al-Hashimi',
+    id: 'usr-partner-eurohome',
+    email: 'talent@eurohomestaffing.com',
+    fullName: 'Mei-Ling Tan',
     role: 'PARTNER_AGENCY',
-    agencyId: 'ag-gulfmed',
-    agencyName: 'GulfMed Healthcare Group',
+    agencyId: 'ag-eurohome',
+    agencyName: 'EuroHome & Asia Household Placement',
+    status: 'ACTIVE',
+    createdAt: '2026-04-22T07:50:00.000Z',
+    lastLoginAt: '2026-11-28T09:05:00.000Z',
     passwordSalt: demoPass.salt,
     passwordHash: demoPass.hash,
   },
@@ -185,66 +218,98 @@ const USERS: StoredUser[] = [
 
 const AGENCIES: PartnerAgency[] = [
   {
-    id: 'ag-nordwerk',
-    name: 'NordWerk Industrial GmbH',
-    registrationNumber: 'DE-HRB-88412',
-    country: 'Germany',
-    contactPerson: 'Henrik Weber',
-    contactEmail: 'recruit@nordwerk.de',
-    allowedCountries: ['Germany', 'Netherlands'],
-    allowedCategories: ['Industrial & Welding', 'Electrical & HVAC', 'Logistics & Transport'],
+    id: 'ag-alzahra',
+    name: 'Al-Zahra Domestic Staffing LLC',
+    registrationNumber: 'AE-MOHRE-77412',
+    country: 'UAE',
+    contactPerson: 'Layla Al-Mansoor',
+    contactEmail: 'recruit@alzahradomestic.ae',
+    contactPhone: '+971 4 552 8910',
+    allowedCountries: ['UAE', 'Saudi Arabia', 'Qatar', 'Kuwait'],
+    allowedCategories: [
+      'Live-In Housemaid',
+      'General Housekeeping',
+      'Housekeeper & Childcare',
+      'Housekeeper & Elderly Care',
+      'Villa & Estate Housekeeping',
+    ],
     activeHoldsCount: 1,
     confirmedPicksCount: 1,
-    deployedCount: 14,
+    deployedCount: 48,
     status: 'ACTIVE',
+    registeredAt: '2026-03-18T09:15:00.000Z',
     quotas: [
       {
         id: 'qt-101',
-        agencyId: 'ag-nordwerk',
-        jobCategory: 'Industrial & Welding',
-        targetCountry: 'Germany',
-        openQuota: 18,
-        filledCount: 11,
-        salaryBandUsd: '$2,600 - $3,400',
+        agencyId: 'ag-alzahra',
+        jobCategory: 'Live-In Housemaid',
+        targetCountry: 'UAE',
+        openQuota: 35,
+        filledCount: 24,
+        salaryBandUsd: '$550 - $800',
         deadlineDate: '2027-02-28',
       },
       {
         id: 'qt-102',
-        agencyId: 'ag-nordwerk',
-        jobCategory: 'Electrical & HVAC',
-        targetCountry: 'Netherlands',
-        openQuota: 12,
-        filledCount: 5,
-        salaryBandUsd: '$2,500 - $3,100',
+        agencyId: 'ag-alzahra',
+        jobCategory: 'Housekeeper & Childcare',
+        targetCountry: 'Saudi Arabia',
+        openQuota: 20,
+        filledCount: 11,
+        salaryBandUsd: '$600 - $900',
         deadlineDate: '2027-03-15',
       },
     ],
   },
   {
-    id: 'ag-gulfmed',
-    name: 'GulfMed Healthcare Group',
-    registrationNumber: 'AE-DHA-49201',
-    country: 'UAE',
-    contactPerson: 'Nadia Al-Hashimi',
-    contactEmail: 'talent@gulfmed.ae',
-    allowedCountries: ['UAE', 'Qatar', 'Singapore'],
-    allowedCategories: ['Healthcare', 'Hospitality & Culinary'],
+    id: 'ag-eurohome',
+    name: 'EuroHome & Asia Household Placement',
+    registrationNumber: 'SG-MOM-49201',
+    country: 'Singapore',
+    contactPerson: 'Mei-Ling Tan',
+    contactEmail: 'talent@eurohomestaffing.com',
+    contactPhone: '+65 6412 3390',
+    allowedCountries: ['Singapore', 'Cyprus', 'UAE'],
+    allowedCategories: [
+      'Live-In Housemaid',
+      'General Housekeeping',
+      'Housekeeper & Elderly Care',
+      'Villa & Estate Housekeeping',
+    ],
     activeHoldsCount: 0,
     confirmedPicksCount: 0,
-    deployedCount: 22,
+    deployedCount: 31,
     status: 'ACTIVE',
+    registeredAt: '2026-04-22T07:50:00.000Z',
     quotas: [
       {
         id: 'qt-201',
-        agencyId: 'ag-gulfmed',
-        jobCategory: 'Healthcare',
-        targetCountry: 'UAE',
+        agencyId: 'ag-eurohome',
+        jobCategory: 'Housekeeper & Elderly Care',
+        targetCountry: 'Singapore',
         openQuota: 25,
-        filledCount: 19,
-        salaryBandUsd: '$2,800 - $3,800',
+        filledCount: 17,
+        salaryBandUsd: '$650 - $950',
         deadlineDate: '2027-01-31',
       },
     ],
+  },
+  {
+    id: 'ag-alnoor',
+    name: 'Al-Noor Domestic Recruitment WLL',
+    registrationNumber: 'QA-MOL-11840',
+    country: 'Qatar',
+    contactPerson: 'Tariq Al-Kuwari',
+    contactEmail: 'compliance@alnoordomestic.qa',
+    contactPhone: '+974 4419 7200',
+    allowedCountries: ['Qatar', 'Kuwait'],
+    allowedCategories: ['Live-In Housemaid', 'General Housekeeping'],
+    activeHoldsCount: 0,
+    confirmedPicksCount: 0,
+    deployedCount: 0,
+    status: 'PENDING_APPROVAL',
+    registeredAt: '2026-11-28T13:10:00.000Z',
+    quotas: [],
   },
 ];
 
@@ -254,12 +319,12 @@ interface InternalDocumentRecord extends ApplicantDocument {
 }
 
 const DOCUMENTS: InternalDocumentRecord[] = [
-  // Liam Mercer (app-1)
+  // Marisol Reyes (app-1) — Live-In Housemaid
   {
     id: 'doc-1-photo',
     applicantId: 'app-1',
     documentType: 'PROFILE_PHOTO',
-    fileName: 'liam_mercer_portrait.jpg',
+    fileName: 'marisol_reyes_portrait.jpg',
     mimeType: 'image/jpeg',
     fileSizeBytes: 245120,
     verificationStatus: 'VERIFIED',
@@ -269,13 +334,13 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     verifiedAt: '2026-11-10T11:00:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'SEED_IMAGE',
-    storageRef: 'candidate_welder_1796037621569.jpg',
+    storageRef: 'candidate_housemaid_1_1796115160950.jpg',
   },
   {
     id: 'doc-1-video',
     applicantId: 'app-1',
     documentType: 'INTRO_VIDEO',
-    fileName: 'liam_mercer_tig_welding_demo.mp4',
+    fileName: 'marisol_reyes_housekeeping_intro.mp4',
     mimeType: 'video/mp4',
     fileSizeBytes: 1843200,
     verificationStatus: 'VERIFIED',
@@ -285,13 +350,13 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     verifiedAt: '2026-11-10T11:05:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'SEED_VIDEO',
-    storageRef: 'intro_welder.mp4',
+    storageRef: 'intro_housemaid_1.mp4',
   },
   {
     id: 'doc-1-cv',
     applicantId: 'app-1',
     documentType: 'CV',
-    fileName: 'Liam_Mercer_6G_Welder_CV.html',
+    fileName: 'Marisol_Reyes_Housemaid_CV.html',
     mimeType: 'text/html',
     fileSizeBytes: 14200,
     verificationStatus: 'VERIFIED',
@@ -307,7 +372,7 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     id: 'doc-1-passport',
     applicantId: 'app-1',
     documentType: 'PASSPORT',
-    fileName: 'liam_passport_biopage.jpg',
+    fileName: 'marisol_passport_biopage.jpg',
     mimeType: 'image/jpeg',
     fileSizeBytes: 312000,
     verificationStatus: 'VERIFIED',
@@ -318,13 +383,13 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     verifiedAt: '2026-11-10T11:02:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'SEED_IMAGE',
-    storageRef: 'candidate_welder_1796037621569.jpg',
+    storageRef: 'candidate_housemaid_1_1796115160950.jpg',
   },
   {
     id: 'doc-1-med',
     applicantId: 'app-1',
     documentType: 'MEDICAL_CLEARANCE',
-    fileName: 'gamca_medical_fit_mercer.html',
+    fileName: 'gamca_medical_fit_reyes.html',
     mimeType: 'text/html',
     fileSizeBytes: 9800,
     verificationStatus: 'VERIFIED',
@@ -338,12 +403,12 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     storageRef: 'app-1',
   },
 
-  // Sarah Mendoza (app-2)
+  // Grace Mensah (app-2) — General Housekeeping & Laundry Specialist
   {
     id: 'doc-2-photo',
     applicantId: 'app-2',
     documentType: 'PROFILE_PHOTO',
-    fileName: 'sarah_mendoza_portrait.jpg',
+    fileName: 'grace_mensah_portrait.jpg',
     mimeType: 'image/jpeg',
     fileSizeBytes: 221000,
     verificationStatus: 'VERIFIED',
@@ -353,13 +418,13 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     verifiedAt: '2026-11-12T10:00:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'SEED_IMAGE',
-    storageRef: 'candidate_nurse_1796037621263.jpg',
+    storageRef: 'candidate_housekeeper_2_1796115161114.jpg',
   },
   {
     id: 'doc-2-video',
     applicantId: 'app-2',
     documentType: 'INTRO_VIDEO',
-    fileName: 'sarah_mendoza_icu_intro.mp4',
+    fileName: 'grace_mensah_laundry_housekeeping.mp4',
     mimeType: 'video/mp4',
     fileSizeBytes: 1740000,
     verificationStatus: 'VERIFIED',
@@ -369,13 +434,13 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     verifiedAt: '2026-11-12T10:05:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'SEED_VIDEO',
-    storageRef: 'intro_nurse.mp4',
+    storageRef: 'intro_housekeeper_2.mp4',
   },
   {
     id: 'doc-2-cv',
     applicantId: 'app-2',
     documentType: 'CV',
-    fileName: 'Sarah_Mendoza_RN_ICU_CV.html',
+    fileName: 'Grace_Mensah_Housekeeper_CV.html',
     mimeType: 'text/html',
     fileSizeBytes: 15800,
     verificationStatus: 'VERIFIED',
@@ -391,7 +456,7 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     id: 'doc-2-passport',
     applicantId: 'app-2',
     documentType: 'PASSPORT',
-    fileName: 'sarah_passport.jpg',
+    fileName: 'grace_passport.jpg',
     mimeType: 'image/jpeg',
     fileSizeBytes: 280000,
     verificationStatus: 'VERIFIED',
@@ -402,15 +467,15 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     verifiedAt: '2026-11-12T10:00:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'SEED_IMAGE',
-    storageRef: 'candidate_nurse_1796037621263.jpg',
+    storageRef: 'candidate_housekeeper_2_1796115161114.jpg',
   },
 
-  // Andre Jansen (app-3) - Passport expiring in 42 days (Amber alert!)
+  // Naomi Osei (app-3) — Housekeeper & Childcare Helper (Passport expiring in 42 days -> Amber alert!)
   {
     id: 'doc-3-photo',
     applicantId: 'app-3',
     documentType: 'PROFILE_PHOTO',
-    fileName: 'andre_jansen_portrait.jpg',
+    fileName: 'naomi_osei_portrait.jpg',
     mimeType: 'image/jpeg',
     fileSizeBytes: 254000,
     verificationStatus: 'VERIFIED',
@@ -420,13 +485,13 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     verifiedAt: '2026-11-14T12:00:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'SEED_IMAGE',
-    storageRef: 'candidate_electrician_1796037621808.jpg',
+    storageRef: 'candidate_nanny_3_1796115161743.jpg',
   },
   {
     id: 'doc-3-video',
     applicantId: 'app-3',
     documentType: 'INTRO_VIDEO',
-    fileName: 'andre_jansen_hvac_plc_demo.mp4',
+    fileName: 'naomi_osei_childcare_kitchen_intro.mp4',
     mimeType: 'video/mp4',
     fileSizeBytes: 1920000,
     verificationStatus: 'VERIFIED',
@@ -436,13 +501,13 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     verifiedAt: '2026-11-14T12:05:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'SEED_VIDEO',
-    storageRef: 'intro_electrician.mp4',
+    storageRef: 'intro_nanny_3.mp4',
   },
   {
     id: 'doc-3-cv',
     applicantId: 'app-3',
     documentType: 'CV',
-    fileName: 'Andre_Jansen_HVAC_MEP_CV.html',
+    fileName: 'Naomi_Osei_Housemaid_Nanny_CV.html',
     mimeType: 'text/html',
     fileSizeBytes: 13900,
     verificationStatus: 'VERIFIED',
@@ -458,7 +523,7 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     id: 'doc-3-passport',
     applicantId: 'app-3',
     documentType: 'PASSPORT',
-    fileName: 'andre_passport_expiring.jpg',
+    fileName: 'naomi_passport_expiring.jpg',
     mimeType: 'image/jpeg',
     fileSizeBytes: 298000,
     verificationStatus: 'VERIFIED',
@@ -469,15 +534,15 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     verifiedAt: '2026-11-14T12:02:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'SEED_IMAGE',
-    storageRef: 'candidate_electrician_1796037621808.jpg',
+    storageRef: 'candidate_nanny_3_1796115161743.jpg',
   },
 
-  // Elena Navarro (app-4) - Currently HELD by NordWerk GmbH
+  // Anjali Perera (app-4) — Currently HELD by Al-Zahra Domestic Staffing
   {
     id: 'doc-4-photo',
     applicantId: 'app-4',
     documentType: 'PROFILE_PHOTO',
-    fileName: 'elena_navarro_portrait.jpg',
+    fileName: 'anjali_perera_portrait.jpg',
     mimeType: 'image/jpeg',
     fileSizeBytes: 230000,
     verificationStatus: 'VERIFIED',
@@ -487,13 +552,13 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     verifiedAt: '2026-11-15T11:30:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'SEED_IMAGE',
-    storageRef: 'candidate_chef_1796037622622.jpg',
+    storageRef: 'candidate_elderly_4_1796115162610.jpg',
   },
   {
     id: 'doc-4-video',
     applicantId: 'app-4',
     documentType: 'INTRO_VIDEO',
-    fileName: 'elena_navarro_culinary_intro.mp4',
+    fileName: 'anjali_perera_elderly_housekeeping.mp4',
     mimeType: 'video/mp4',
     fileSizeBytes: 1680000,
     verificationStatus: 'VERIFIED',
@@ -503,13 +568,13 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     verifiedAt: '2026-11-15T11:35:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'SEED_VIDEO',
-    storageRef: 'intro_chef.mp4',
+    storageRef: 'intro_elderly_4.mp4',
   },
   {
     id: 'doc-4-cv',
     applicantId: 'app-4',
     documentType: 'CV',
-    fileName: 'Elena_Navarro_Sous_Chef_CV.html',
+    fileName: 'Anjali_Perera_Senior_Housekeeper_CV.html',
     mimeType: 'text/html',
     fileSizeBytes: 12800,
     verificationStatus: 'VERIFIED',
@@ -522,12 +587,12 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     storageRef: 'app-4',
   },
 
-  // Marcus Cole (app-5) - Heavy Vehicle Driver, Passport expired 12 days ago (Red alert!)
+  // David Kamau (app-5) — Villa & Estate Housekeeper, Passport expired 12 days ago (Red alert!)
   {
     id: 'doc-5-photo',
     applicantId: 'app-5',
     documentType: 'PROFILE_PHOTO',
-    fileName: 'marcus_cole_portrait.jpg',
+    fileName: 'david_kamau_portrait.jpg',
     mimeType: 'image/jpeg',
     fileSizeBytes: 261000,
     verificationStatus: 'VERIFIED',
@@ -537,13 +602,13 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     verifiedAt: '2026-11-16T13:15:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'SEED_IMAGE',
-    storageRef: 'candidate_driver_1796037622772.jpg',
+    storageRef: 'candidate_villa_5_1796115162273.jpg',
   },
   {
     id: 'doc-5-video',
     applicantId: 'app-5',
     documentType: 'INTRO_VIDEO',
-    fileName: 'marcus_cole_fleet_inspection.mp4',
+    fileName: 'david_kamau_villa_steward_intro.mp4',
     mimeType: 'video/mp4',
     fileSizeBytes: 1790000,
     verificationStatus: 'VERIFIED',
@@ -553,13 +618,13 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     verifiedAt: '2026-11-16T13:20:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'SEED_VIDEO',
-    storageRef: 'intro_driver.mp4',
+    storageRef: 'intro_villa_5.mp4',
   },
   {
     id: 'doc-5-cv',
     applicantId: 'app-5',
     documentType: 'CV',
-    fileName: 'Marcus_Cole_CE_Driver_CV.html',
+    fileName: 'David_Kamau_Villa_Housekeeper_CV.html',
     mimeType: 'text/html',
     fileSizeBytes: 11900,
     verificationStatus: 'VERIFIED',
@@ -575,7 +640,7 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     id: 'doc-5-passport',
     applicantId: 'app-5',
     documentType: 'PASSPORT',
-    fileName: 'marcus_passport_scan.jpg',
+    fileName: 'david_passport_scan.jpg',
     mimeType: 'image/jpeg',
     fileSizeBytes: 245000,
     verificationStatus: 'REJECTED',
@@ -587,15 +652,15 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     verifiedAt: '2026-11-16T13:22:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'SEED_IMAGE',
-    storageRef: 'candidate_driver_1796037622772.jpg',
+    storageRef: 'candidate_villa_5_1796115162273.jpg',
   },
 
-  // Tariq Al-Mansoor (app-6) - PICKED by NordWerk GmbH
+  // Siti Rahayu (app-6) — PICKED by Al-Zahra Domestic Staffing
   {
     id: 'doc-6-cv',
     applicantId: 'app-6',
     documentType: 'CV',
-    fileName: 'Tariq_AlMansoor_CNC_CV.html',
+    fileName: 'Siti_Rahayu_Housemaid_CV.html',
     mimeType: 'text/html',
     fileSizeBytes: 12100,
     verificationStatus: 'VERIFIED',
@@ -614,10 +679,10 @@ const AUDIT_EVENTS: AuditEvent[] = [
     id: 'evt-1',
     applicantId: 'app-4',
     timestamp: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-    actorName: 'Henrik Weber (NordWerk Industrial GmbH)',
+    actorName: 'Layla Al-Mansoor (Al-Zahra Domestic Staffing LLC)',
     actorRole: 'PARTNER_AGENCY',
     action: 'Exclusive 24h Hold Placed',
-    details: 'Candidate reserved exclusively for Munich hospitality & facility intake review.',
+    details: 'Candidate reserved exclusively for Dubai family residence & elder-care placement review.',
     stageFrom: 'READY_FOR_PARTNER',
     stageTo: 'HELD',
   },
@@ -625,10 +690,10 @@ const AUDIT_EVENTS: AuditEvent[] = [
     id: 'evt-2',
     applicantId: 'app-6',
     timestamp: new Date(Date.now() - 18 * 60 * 60 * 1000).toISOString(),
-    actorName: 'Henrik Weber (NordWerk Industrial GmbH)',
+    actorName: 'Layla Al-Mansoor (Al-Zahra Domestic Staffing LLC)',
     actorRole: 'PARTNER_AGENCY',
     action: 'Selection Confirmed',
-    details: 'Partner confirmed selection and requested embassy visa packet.',
+    details: 'Partner confirmed live-in housemaid selection and requested domestic worker visa packet.',
     stageFrom: 'HELD',
     stageTo: 'PICKED',
   },
@@ -639,7 +704,7 @@ const AUDIT_EVENTS: AuditEvent[] = [
     actorName: 'Claire Vance',
     actorRole: 'ADMIN',
     action: 'Documents Verified & Published',
-    details: 'CV, Intro Video, and Medical Clearance verified and approved for partner view.',
+    details: 'CV, Intro Video, and GAMCA Medical Clearance verified and approved for partner view.',
     stageFrom: 'DOCS_PENDING',
     stageTo: 'READY_FOR_PARTNER',
   },
@@ -657,28 +722,29 @@ const AUDIT_EVENTS: AuditEvent[] = [
 const APPLICANTS: Applicant[] = [
   {
     id: 'app-1',
-    referenceCode: 'APP-2026-0412',
-    fullName: 'Liam Mercer',
-    age: 32,
-    gender: 'MALE',
-    nationality: 'Ireland',
-    email: 'liam.mercer@example.org',
-    phone: '+353 87 412 8891',
-    jobCategory: 'Industrial & Welding',
-    jobTitle: 'Certified 6G TIG & Orbital Pipe Welder',
-    experienceYears: 8,
-    educationLevel: 'Technical Vocational Diploma',
-    skills: ['6G TIG Welding', 'Orbital Pipe Fitting', 'Stainless Steel Fabrication', 'ISO 9606-1', 'Blueprint Reading'],
+    referenceCode: 'HM-2026-0412',
+    fullName: 'Marisol Reyes',
+    age: 29,
+    gender: 'FEMALE',
+    nationality: 'Philippines',
+    email: 'marisol.reyes@example.org',
+    phone: '+63 917 412 8891',
+    jobCategory: 'Live-In Housemaid',
+    jobTitle: 'Experienced Live-In Housemaid & Family Cook',
+    experienceYears: 6,
+    educationLevel: 'Secondary Certificate',
+    skills: ['Deep Cleaning', 'Laundry & Steam Ironing', 'Arabic & Asian Cooking', 'Kitchen Hygiene', 'Wardrobe Care'],
     languages: [
-      { language: 'English', proficiency: 'NATIVE' },
-      { language: 'German', proficiency: 'BASIC' },
+      { language: 'English', proficiency: 'FLUENT' },
+      { language: 'Tagalog', proficiency: 'NATIVE' },
+      { language: 'Arabic', proficiency: 'CONVERSATIONAL' },
     ],
-    preferredCountries: ['Germany', 'Netherlands'],
-    expectedSalaryUsd: 3100,
-    passportNumber: 'IE9482019',
+    preferredCountries: ['UAE', 'Qatar', 'Singapore'],
+    expectedSalaryUsd: 650,
+    passportNumber: 'P9482019A',
     passportExpiryDate: daysFromNowIso(620),
     visaExpiryDate: null,
-    bio: 'Eight years of heavy petrochemical and pharmaceutical stainless pipe welding experience across EU fabrication yards. Holds valid EN ISO 9606-1 6G certification with zero radiographic reject rate over the last 36 months.',
+    bio: 'Six years serving private family households in Dubai and Singapore. Experienced in full daily residence housekeeping, fine garment steaming, hygienic kitchen prep, and independent household supply management.',
     placementStatus: 'READY_FOR_PARTNER',
     photoDocumentId: 'doc-1-photo',
     videoDocumentId: 'doc-1-video',
@@ -691,28 +757,28 @@ const APPLICANTS: Applicant[] = [
   },
   {
     id: 'app-2',
-    referenceCode: 'APP-2026-0415',
-    fullName: 'Sarah Mendoza',
-    age: 28,
+    referenceCode: 'HM-2026-0415',
+    fullName: 'Grace Mensah',
+    age: 34,
     gender: 'FEMALE',
-    nationality: 'Philippines',
-    email: 'sarah.mendoza@example.org',
-    phone: '+63 917 554 2201',
-    jobCategory: 'Healthcare',
-    jobTitle: 'Registered ICU & Critical Care Nurse',
-    experienceYears: 6,
-    educationLevel: 'Bachelor of Science in Nursing',
-    skills: ['ICU Ventilator Management', 'ACLS & BLS', 'Post-Op Triage', 'EMR Charting', 'IV Cannulation'],
+    nationality: 'Ghana',
+    email: 'grace.mensah@example.org',
+    phone: '+233 24 554 2201',
+    jobCategory: 'General Housekeeping',
+    jobTitle: 'Executive Housekeeper & Linen Care Specialist',
+    experienceYears: 8,
+    educationLevel: 'Hospitality & Housekeeping Diploma',
+    skills: ['Hotel-Grade Bed Making', 'Delicate Fabric Laundry', 'Marble & Wood Surface Care', 'Sanitization', 'Closet Organization'],
     languages: [
-      { language: 'English', proficiency: 'FLUENT' },
-      { language: 'Arabic', proficiency: 'CONVERSATIONAL' },
+      { language: 'English', proficiency: 'NATIVE' },
+      { language: 'Arabic', proficiency: 'BASIC' },
     ],
-    preferredCountries: ['UAE', 'Qatar', 'Germany'],
-    expectedSalaryUsd: 3400,
-    passportNumber: 'P7834120B',
+    preferredCountries: ['UAE', 'Saudi Arabia', 'Cyprus'],
+    expectedSalaryUsd: 780,
+    passportNumber: 'G7834120B',
     passportExpiryDate: daysFromNowIso(480),
     visaExpiryDate: null,
-    bio: 'BSN-qualified critical care nurse with six years in tertiary surgical ICU units. Experienced in hemodynamic monitoring, trauma stabilization, and international JCI-accredited hospital protocols.',
+    bio: 'Eight years across luxury serviced apartments and multi-bedroom private residences. Trained in eco-safe stain removal, fine linen pressing, crystal/silverware maintenance, and weekly deep-cleaning schedules.',
     placementStatus: 'READY_FOR_PARTNER',
     photoDocumentId: 'doc-2-photo',
     videoDocumentId: 'doc-2-video',
@@ -725,28 +791,27 @@ const APPLICANTS: Applicant[] = [
   },
   {
     id: 'app-3',
-    referenceCode: 'APP-2026-0419',
-    fullName: 'Andre Jansen',
-    age: 35,
-    gender: 'MALE',
-    nationality: 'South Africa',
-    email: 'andre.jansen@example.org',
-    phone: '+27 82 619 3340',
-    jobCategory: 'Electrical & HVAC',
-    jobTitle: 'Commercial HVAC & PLC Controls Technician',
-    experienceYears: 10,
-    educationLevel: 'Technical Vocational Diploma',
-    skills: ['Chiller Plant Maintenance', 'Siemens BMS / PLC', 'HV Switchgear', 'VRF Systems', 'LOTO Safety'],
+    referenceCode: 'HM-2026-0419',
+    fullName: 'Naomi Osei',
+    age: 27,
+    gender: 'FEMALE',
+    nationality: 'Kenya',
+    email: 'naomi.osei@example.org',
+    phone: '+254 712 619 334',
+    jobCategory: 'Housekeeper & Childcare',
+    jobTitle: 'Live-In Housekeeper & Toddler Care Helper',
+    experienceYears: 4,
+    educationLevel: 'Early Childhood & Domestic Care Certificate',
+    skills: ['Daily Housekeeping', 'Toddler Meal Prep', 'Nursery Sanitization', 'School Routine Support', 'Laundry & Folding'],
     languages: [
-      { language: 'English', proficiency: 'NATIVE' },
-      { language: 'German', proficiency: 'CONVERSATIONAL' },
+      { language: 'English', proficiency: 'FLUENT' },
     ],
-    preferredCountries: ['Germany', 'Netherlands', 'Singapore'],
-    expectedSalaryUsd: 2950,
-    passportNumber: 'A08421943',
+    preferredCountries: ['UAE', 'Qatar', 'Singapore'],
+    expectedSalaryUsd: 680,
+    passportNumber: 'KE0842194',
     passportExpiryDate: daysFromNowIso(42),
     visaExpiryDate: daysFromNowIso(25),
-    bio: 'Ten years commissioning and maintaining industrial chillers, cleanroom HVAC air handling units, and Siemens building automation controllers for commercial logistics centers.',
+    bio: 'Four years combining full household cleaning and laundry duties with gentle, attentive care for toddlers and school-age children. Certified in pediatric first aid and hygienic bottle/kitchen sanitization.',
     placementStatus: 'READY_FOR_PARTNER',
     photoDocumentId: 'doc-3-photo',
     videoDocumentId: 'doc-3-video',
@@ -759,31 +824,31 @@ const APPLICANTS: Applicant[] = [
   },
   {
     id: 'app-4',
-    referenceCode: 'APP-2026-0421',
-    fullName: 'Elena Navarro',
-    age: 30,
+    referenceCode: 'HM-2026-0421',
+    fullName: 'Anjali Perera',
+    age: 36,
     gender: 'FEMALE',
-    nationality: 'Spain',
-    email: 'elena.navarro@example.org',
-    phone: '+34 612 889 104',
-    jobCategory: 'Hospitality & Culinary',
-    jobTitle: 'Executive Sous Chef — Banquet & Hotel Operations',
-    experienceYears: 7,
-    educationLevel: 'Bachelor in Culinary Arts',
-    skills: ['High-Volume Banqueting', 'HACCP Compliance', 'Menu Costing', 'Brigade Leadership', 'Dietary Planning'],
+    nationality: 'Sri Lanka',
+    email: 'anjali.perera@example.org',
+    phone: '+94 77 889 1042',
+    jobCategory: 'Housekeeper & Elderly Care',
+    jobTitle: 'Senior Care Companion & Domestic Housekeeper',
+    experienceYears: 9,
+    educationLevel: 'Domestic Caregiving Certificate',
+    skills: ['Elderly Companionship', 'Low-Sodium Meal Prep', 'Bedroom & Bath Sanitization', 'Medication Reminders', 'Gentle Housekeeping'],
     languages: [
       { language: 'English', proficiency: 'FLUENT' },
-      { language: 'German', proficiency: 'CONVERSATIONAL' },
+      { language: 'Arabic', proficiency: 'CONVERSATIONAL' },
     ],
-    preferredCountries: ['Germany', 'UAE', 'Singapore'],
-    expectedSalaryUsd: 2700,
-    passportNumber: 'ES5521098',
+    preferredCountries: ['UAE', 'Singapore', 'Cyprus'],
+    expectedSalaryUsd: 740,
+    passportNumber: 'SL5521098',
     passportExpiryDate: daysFromNowIso(540),
     visaExpiryDate: null,
-    bio: 'Seven years leading multi-outlet hotel kitchen brigades for 400+ cover banquet operations with strict HACCP food-safety auditing and zero-waste inventory scheduling.',
+    bio: 'Nine years supporting elderly family members with calm daily housekeeping, nutritious home cooking, mobility assistance, and spotless bedroom/laundry upkeep.',
     placementStatus: 'HELD',
-    heldByAgencyId: 'ag-nordwerk',
-    heldByAgencyName: 'NordWerk Industrial GmbH',
+    heldByAgencyId: 'ag-alzahra',
+    heldByAgencyName: 'Al-Zahra Domestic Staffing LLC',
     holdExpiresAt: hoursFromNowIso(21.5),
     partnerPickStage: 'HELD',
     photoDocumentId: 'doc-4-photo',
@@ -797,28 +862,28 @@ const APPLICANTS: Applicant[] = [
   },
   {
     id: 'app-5',
-    referenceCode: 'APP-2026-0426',
-    fullName: 'Marcus Cole',
-    age: 38,
+    referenceCode: 'HM-2026-0426',
+    fullName: 'David Kamau',
+    age: 33,
     gender: 'MALE',
-    nationality: 'Poland',
-    email: 'marcus.cole@example.org',
-    phone: '+48 601 442 710',
-    jobCategory: 'Logistics & Transport',
-    jobTitle: 'Class C+E Heavy Articulated Fleet Driver (ADR)',
-    experienceYears: 12,
-    educationLevel: 'Secondary Certificate',
-    skills: ['Class C+E Articulated', 'ADR Hazmat Certified', 'Digital Tachograph', 'Cold-Chain Freight', 'Load Securement'],
+    nationality: 'Kenya',
+    email: 'david.kamau@example.org',
+    phone: '+254 722 442 710',
+    jobCategory: 'Villa & Estate Housekeeping',
+    jobTitle: 'Private Villa Housekeeper & Estate Steward',
+    experienceYears: 7,
+    educationLevel: 'Hospitality Certificate',
+    skills: ['Large Villa Deep Cleaning', 'Glass & Marble Polishing', 'Table Service', 'Poolside Patio Upkeep', 'Inventory & Errands'],
     languages: [
-      { language: 'English', proficiency: 'CONVERSATIONAL' },
-      { language: 'German', proficiency: 'CONVERSATIONAL' },
+      { language: 'English', proficiency: 'FLUENT' },
+      { language: 'Arabic', proficiency: 'BASIC' },
     ],
-    preferredCountries: ['Germany', 'Netherlands'],
-    expectedSalaryUsd: 2650,
-    passportNumber: 'PL7741290',
+    preferredCountries: ['UAE', 'Saudi Arabia', 'Qatar'],
+    expectedSalaryUsd: 820,
+    passportNumber: 'KE7741290',
     passportExpiryDate: daysFromNowIso(-12),
     visaExpiryDate: null,
-    bio: 'Twelve years operating articulated refrigerated and ADR-regulated freight corridors across Central and Western Europe with clean safety and tachograph compliance records.',
+    bio: 'Seven years managing interior cleaning, floor care, guest reception, and outdoor courtyard upkeep for multi-villa private compounds.',
     placementStatus: 'READY_FOR_PARTNER',
     photoDocumentId: 'doc-5-photo',
     videoDocumentId: 'doc-5-video',
@@ -831,31 +896,31 @@ const APPLICANTS: Applicant[] = [
   },
   {
     id: 'app-6',
-    referenceCode: 'APP-2026-0430',
-    fullName: 'Tariq Al-Mansoor',
-    age: 34,
-    gender: 'MALE',
-    nationality: 'Jordan',
-    email: 'tariq.mansoor@example.org',
-    phone: '+962 79 512 9044',
-    jobCategory: 'Industrial & Welding',
-    jobTitle: '5-Axis CNC Machinist & Tooling Programmer',
-    experienceYears: 9,
-    educationLevel: 'Technical Vocational Diploma',
-    skills: ['5-Axis CNC Milling', 'Fanuc & Heidenhain', 'Mastercam CAD/CAM', 'CMM Inspection', 'GD&T Tolerances'],
+    referenceCode: 'HM-2026-0430',
+    fullName: 'Siti Rahayu',
+    age: 31,
+    gender: 'FEMALE',
+    nationality: 'Indonesia',
+    email: 'siti.rahayu@example.org',
+    phone: '+62 812 512 9044',
+    jobCategory: 'Live-In Housemaid',
+    jobTitle: 'All-Around Live-In Housemaid & Cook',
+    experienceYears: 5,
+    educationLevel: 'Secondary Certificate',
+    skills: ['Daily Home Cleaning', 'Halal Meal Cooking', 'Ironing & Laundry', 'Pet-Friendly Home Care'],
     languages: [
-      { language: 'Arabic', proficiency: 'NATIVE' },
-      { language: 'English', proficiency: 'FLUENT' },
+      { language: 'Arabic', proficiency: 'CONVERSATIONAL' },
+      { language: 'English', proficiency: 'CONVERSATIONAL' },
     ],
-    preferredCountries: ['Germany', 'UAE'],
-    expectedSalaryUsd: 2900,
-    passportNumber: 'JO4490123',
+    preferredCountries: ['Saudi Arabia', 'UAE', 'Kuwait'],
+    expectedSalaryUsd: 620,
+    passportNumber: 'ID4490123',
     passportExpiryDate: daysFromNowIso(18),
     visaExpiryDate: null,
-    bio: 'Nine years programming and operating 5-axis CNC machining centers for precision aerospace and automotive tooling components within +/- 0.005 mm tolerances.',
+    bio: 'Five years working with Gulf households in Riyadh and Abu Dhabi. Skilled in daily apartment and villa upkeep, halal family meal preparation, and respectful household privacy.',
     placementStatus: 'PICKED',
-    pickedByAgencyId: 'ag-nordwerk',
-    pickedByAgencyName: 'NordWerk Industrial GmbH',
+    pickedByAgencyId: 'ag-alzahra',
+    pickedByAgencyName: 'Al-Zahra Domestic Staffing LLC',
     partnerPickStage: 'PICKED',
     photoDocumentId: null,
     videoDocumentId: null,
@@ -871,18 +936,18 @@ const APPLICANTS: Applicant[] = [
 const PARTNER_PICKS: PartnerPickRecord[] = [
   {
     pickId: 'pick-101',
-    applicant: APPLICANTS[3], // Elena Navarro (HELD)
+    applicant: APPLICANTS[3], // Anjali Perera (HELD)
     stage: 'HELD',
     pickedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
     holdExpiresAt: APPLICANTS[3].holdExpiresAt,
-    notes: 'Shortlisted for Munich hotel brigade Q1 intake',
+    notes: 'Shortlisted for Dubai Jumeirah family villa elder-care & housekeeping',
   },
   {
     pickId: 'pick-102',
-    applicant: APPLICANTS[5], // Tariq Al-Mansoor (PICKED)
+    applicant: APPLICANTS[5], // Siti Rahayu (PICKED)
     stage: 'PICKED',
     pickedAt: new Date(Date.now() - 18 * 60 * 60 * 1000).toISOString(),
-    notes: 'Confirmed for Stuttgart CNC tooling plant',
+    notes: 'Confirmed for Riyadh family household contract',
   },
 ];
 
@@ -989,7 +1054,29 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
     res.status(401).json({ status: 401, code: 'TOKEN_EXPIRED', message: 'Access token invalid or expired' });
     return;
   }
-  req.authUser = payload;
+  const currentUser = USERS.find((u) => u.id === payload.sub);
+  if (!currentUser || currentUser.status !== 'ACTIVE') {
+    res.status(401).json({ status: 401, code: 'ACCOUNT_INACTIVE', message: 'User account is suspended or removed' });
+    return;
+  }
+  if (currentUser.role === 'PARTNER_AGENCY' && currentUser.agencyId) {
+    const linkedAgency = AGENCIES.find((a) => a.id === currentUser.agencyId);
+    if (!linkedAgency || linkedAgency.status !== 'ACTIVE') {
+      res.status(403).json({
+        status: 403,
+        code: 'AGENCY_INACTIVE',
+        message: 'Partner agency access is suspended or awaiting approval.',
+      });
+      return;
+    }
+  }
+  req.authUser = {
+    ...payload,
+    role: currentUser.role,
+    fullName: currentUser.fullName,
+    agencyId: currentUser.agencyId,
+    agencyName: currentUser.agencyName,
+  };
   next();
 }
 
@@ -1047,6 +1134,37 @@ async function startServer() {
       return;
     }
 
+    if (found.status !== 'ACTIVE') {
+      res.status(403).json({
+        status: 403,
+        code: 'ACCOUNT_SUSPENDED',
+        message: 'This user account is suspended. Contact a system administrator.',
+      });
+      return;
+    }
+
+    if (found.role === 'PARTNER_AGENCY' && found.agencyId) {
+      const linkedAgency = AGENCIES.find((a) => a.id === found.agencyId);
+      if (!linkedAgency || linkedAgency.status === 'SUSPENDED') {
+        res.status(403).json({
+          status: 403,
+          code: 'AGENCY_SUSPENDED',
+          message: 'Your partner agency access is currently suspended.',
+        });
+        return;
+      }
+      if (linkedAgency.status === 'PENDING_APPROVAL') {
+        res.status(403).json({
+          status: 403,
+          code: 'AGENCY_PENDING',
+          message: 'Your partner agency registration is awaiting compliance approval.',
+        });
+        return;
+      }
+    }
+
+    found.lastLoginAt = new Date().toISOString();
+
     const baseClaims = {
       sub: found.id,
       email: found.email,
@@ -1099,14 +1217,27 @@ async function startServer() {
       return;
     }
 
+    const activeUser = USERS.find((u) => u.id === payload.sub);
+    if (!activeUser || activeUser.status !== 'ACTIVE') {
+      res.status(401).json({ status: 401, code: 'ACCOUNT_INACTIVE', message: 'Session revoked' });
+      return;
+    }
+    if (activeUser.role === 'PARTNER_AGENCY' && activeUser.agencyId) {
+      const linkedAgency = AGENCIES.find((a) => a.id === activeUser.agencyId);
+      if (!linkedAgency || linkedAgency.status !== 'ACTIVE') {
+        res.status(403).json({ status: 403, code: 'AGENCY_INACTIVE', message: 'Partner agency inactive' });
+        return;
+      }
+    }
+
     const accessToken = signJwt(
       {
-        sub: payload.sub,
-        email: payload.email,
-        fullName: payload.fullName,
-        role: payload.role,
-        agencyId: payload.agencyId,
-        agencyName: payload.agencyName,
+        sub: activeUser.id,
+        email: activeUser.email,
+        fullName: activeUser.fullName,
+        role: activeUser.role,
+        agencyId: activeUser.agencyId,
+        agencyName: activeUser.agencyName,
         type: 'access',
       },
       900,
@@ -1116,13 +1247,143 @@ async function startServer() {
       accessToken,
       expiresInSeconds: 900,
       user: {
-        id: payload.sub,
-        email: payload.email,
-        fullName: payload.fullName,
-        role: payload.role,
-        agencyId: payload.agencyId,
-        agencyName: payload.agencyName,
+        id: activeUser.id,
+        email: activeUser.email,
+        fullName: activeUser.fullName,
+        role: activeUser.role,
+        agencyId: activeUser.agencyId,
+        agencyName: activeUser.agencyName,
       },
+    });
+  });
+
+  app.post('/api/auth/register', (req: Request, res: Response) => {
+    const body = req.body as {
+      fullName?: string;
+      email?: string;
+      password?: string;
+      agencyName?: string;
+      registrationNumber?: string;
+      country?: string;
+      contactPhone?: string;
+      allowedCountries?: string[];
+      allowedCategories?: string[];
+    };
+
+    const fullName = String(body.fullName || '').trim();
+    const email = String(body.email || '').trim().toLowerCase();
+    const password = String(body.password || '');
+    const agencyName = String(body.agencyName || '').trim();
+    const registrationNumber = String(body.registrationNumber || '').trim();
+    const country = String(body.country || '').trim();
+    const contactPhone = body.contactPhone ? String(body.contactPhone).trim() : undefined;
+
+    if (
+      fullName.length < 2 ||
+      !email.includes('@') ||
+      password.length < 8 ||
+      agencyName.length < 2 ||
+      registrationNumber.length < 3 ||
+      country.length < 2
+    ) {
+      res.status(400).json({
+        status: 400,
+        code: 'VALIDATION_ERROR',
+        message: 'Valid contact name, email, 8+ char password, agency name, registration number, and country are required.',
+      });
+      return;
+    }
+
+    if (USERS.some((u) => u.email.toLowerCase() === email)) {
+      res.status(409).json({
+        status: 409,
+        code: 'EMAIL_EXISTS',
+        message: 'An account with this work email already exists.',
+      });
+      return;
+    }
+
+    if (AGENCIES.some((a) => a.registrationNumber.toLowerCase() === registrationNumber.toLowerCase())) {
+      res.status(409).json({
+        status: 409,
+        code: 'AGENCY_EXISTS',
+        message: 'A partner agency with this registration number is already registered.',
+      });
+      return;
+    }
+
+    const allowedCountries =
+      Array.isArray(body.allowedCountries) && body.allowedCountries.length > 0
+        ? body.allowedCountries.map((c) => String(c).trim()).filter(Boolean)
+        : [country];
+
+    const allowedCategories =
+      Array.isArray(body.allowedCategories) && body.allowedCategories.length > 0
+        ? body.allowedCategories.map((c) => String(c).trim()).filter(Boolean)
+        : ['Live-In Housemaid', 'General Housekeeping'];
+
+    const nowIso = new Date().toISOString();
+    const agencyId = `ag-${Date.now()}`;
+    const newAgency: PartnerAgency = {
+      id: agencyId,
+      name: agencyName,
+      registrationNumber,
+      country,
+      contactPerson: fullName,
+      contactEmail: email,
+      contactPhone,
+      allowedCountries,
+      allowedCategories,
+      activeHoldsCount: 0,
+      confirmedPicksCount: 0,
+      deployedCount: 0,
+      status: 'ACTIVE',
+      registeredAt: nowIso,
+      quotas: [],
+    };
+    AGENCIES.unshift(newAgency);
+
+    const { salt, hash } = hashPassword(password);
+    const newUser: StoredUser = {
+      id: `usr-partner-${Date.now()}`,
+      email,
+      fullName,
+      role: 'PARTNER_AGENCY',
+      agencyId: newAgency.id,
+      agencyName: newAgency.name,
+      status: 'ACTIVE',
+      passwordSalt: salt,
+      passwordHash: hash,
+      createdAt: nowIso,
+      lastLoginAt: nowIso,
+    };
+    USERS.push(newUser);
+
+    const baseClaims = {
+      sub: newUser.id,
+      email: newUser.email,
+      fullName: newUser.fullName,
+      role: newUser.role,
+      agencyId: newUser.agencyId,
+      agencyName: newUser.agencyName,
+    };
+
+    const accessToken = signJwt({ ...baseClaims, type: 'access' }, 900);
+    const refreshToken = signJwt({ ...baseClaims, type: 'refresh' }, 7 * 24 * 3600);
+
+    res.cookie('meridian_refresh', refreshToken, {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'none',
+      partitioned: true,
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+      path: '/',
+    });
+
+    res.status(201).json({
+      accessToken,
+      expiresInSeconds: 900,
+      user: toPublicUser(newUser),
     });
   });
 
@@ -1238,18 +1499,18 @@ async function startServer() {
         referenceCode: `APP-2026-${Math.floor(500 + Math.random() * 499)}`,
         fullName: body.fullName || 'Unnamed Applicant',
         age: Number(body.age) || 28,
-        gender: body.gender || 'MALE',
+        gender: body.gender || 'FEMALE',
         nationality: body.nationality || 'Philippines',
         email: body.email || 'applicant@example.org',
         phone: body.phone || '+1 000 000 0000',
-        jobCategory: body.jobCategory || 'Industrial & Welding',
-        jobTitle: body.jobTitle || 'Technician',
+        jobCategory: body.jobCategory || 'Live-In Housemaid',
+        jobTitle: body.jobTitle || 'Live-In Housemaid & Housekeeper',
         experienceYears: Number(body.experienceYears) || 2,
-        educationLevel: body.educationLevel || 'Vocational Diploma',
+        educationLevel: body.educationLevel || 'Secondary Certificate',
         skills: Array.isArray(body.skills) ? body.skills : [],
         languages: [{ language: 'English', proficiency: 'CONVERSATIONAL' }],
-        preferredCountries: Array.isArray(body.preferredCountries) ? body.preferredCountries : ['Germany'],
-        expectedSalaryUsd: Number(body.expectedSalaryUsd) || 2200,
+        preferredCountries: Array.isArray(body.preferredCountries) ? body.preferredCountries : ['UAE'],
+        expectedSalaryUsd: Number(body.expectedSalaryUsd) || 700,
         passportNumber: body.passportNumber || 'PENDING',
         passportExpiryDate: body.passportExpiryDate || daysFromNowIso(365),
         visaExpiryDate: null,
@@ -1597,6 +1858,187 @@ async function startServer() {
   );
 
   app.post(
+    '/api/agencies',
+    requireAuth,
+    requireRole('ADMIN', 'STAFF'),
+    (req: AuthedRequest, res: Response) => {
+      const body = req.body as {
+        name?: string;
+        registrationNumber?: string;
+        country?: string;
+        contactPerson?: string;
+        contactEmail?: string;
+        contactPhone?: string;
+        allowedCountries?: string[];
+        allowedCategories?: string[];
+        initialUserPassword?: string;
+      };
+
+      const name = String(body.name || '').trim();
+      const registrationNumber = String(body.registrationNumber || '').trim();
+      const country = String(body.country || '').trim();
+      const contactPerson = String(body.contactPerson || '').trim();
+      const contactEmail = String(body.contactEmail || '').trim().toLowerCase();
+      const contactPhone = body.contactPhone ? String(body.contactPhone).trim() : undefined;
+      const initialUserPassword = body.initialUserPassword ? String(body.initialUserPassword) : '';
+
+      if (
+        name.length < 2 ||
+        registrationNumber.length < 3 ||
+        country.length < 2 ||
+        contactPerson.length < 2 ||
+        !contactEmail.includes('@')
+      ) {
+        res.status(400).json({
+          status: 400,
+          code: 'VALIDATION_ERROR',
+          message: 'Agency name, registration number, country, contact person, and valid contact email are required.',
+        });
+        return;
+      }
+
+      if (AGENCIES.some((a) => a.registrationNumber.toLowerCase() === registrationNumber.toLowerCase())) {
+        res.status(409).json({
+          status: 409,
+          code: 'AGENCY_EXISTS',
+          message: 'A partner agency with this registration number already exists.',
+        });
+        return;
+      }
+
+      if (initialUserPassword) {
+        if (req.authUser?.role !== 'ADMIN') {
+          res.status(403).json({
+            status: 403,
+            code: 'FORBIDDEN',
+            message: 'Only administrators can provision portal login accounts while creating a partner agency.',
+          });
+          return;
+        }
+        if (initialUserPassword.length < 8) {
+          res.status(400).json({
+            status: 400,
+            code: 'VALIDATION_ERROR',
+            message: 'Initial partner portal password must be at least 8 characters.',
+          });
+          return;
+        }
+        if (USERS.some((u) => u.email.toLowerCase() === contactEmail)) {
+          res.status(409).json({
+            status: 409,
+            code: 'EMAIL_EXISTS',
+            message: 'A user account with this contact email already exists.',
+          });
+          return;
+        }
+      }
+
+      const allowedCountries =
+        Array.isArray(body.allowedCountries) && body.allowedCountries.length > 0
+          ? body.allowedCountries.map((c) => String(c).trim()).filter(Boolean)
+          : [country];
+
+      const allowedCategories =
+        Array.isArray(body.allowedCategories) && body.allowedCategories.length > 0
+          ? body.allowedCategories.map((c) => String(c).trim()).filter(Boolean)
+          : ['Live-In Housemaid', 'General Housekeeping'];
+
+      const nowIso = new Date().toISOString();
+      const newAgency: PartnerAgency = {
+        id: `ag-${Date.now()}`,
+        name,
+        registrationNumber,
+        country,
+        contactPerson,
+        contactEmail,
+        contactPhone,
+        allowedCountries,
+        allowedCategories,
+        activeHoldsCount: 0,
+        confirmedPicksCount: 0,
+        deployedCount: 0,
+        status: 'ACTIVE',
+        registeredAt: nowIso,
+        quotas: [],
+      };
+      AGENCIES.unshift(newAgency);
+
+      let createdUser: ReturnType<typeof toPublicUser> | undefined;
+      if (initialUserPassword) {
+        const { salt, hash } = hashPassword(initialUserPassword);
+        const newUser: StoredUser = {
+          id: `usr-partner-${Date.now()}`,
+          email: contactEmail,
+          fullName: contactPerson,
+          role: 'PARTNER_AGENCY',
+          agencyId: newAgency.id,
+          agencyName: newAgency.name,
+          status: 'ACTIVE',
+          passwordSalt: salt,
+          passwordHash: hash,
+          createdAt: nowIso,
+          lastLoginAt: null,
+        };
+        USERS.push(newUser);
+        createdUser = toPublicUser(newUser);
+      }
+
+      res.status(201).json({ agency: newAgency, createdUser });
+    },
+  );
+
+  app.patch(
+    '/api/agencies/:id',
+    requireAuth,
+    requireRole('ADMIN', 'STAFF'),
+    (req: AuthedRequest, res: Response) => {
+      const agency = AGENCIES.find((a) => a.id === req.params.id);
+      if (!agency) {
+        res.status(404).json({ status: 404, code: 'NOT_FOUND', message: 'Agency not found' });
+        return;
+      }
+      const body = req.body as {
+        name?: string;
+        country?: string;
+        contactPerson?: string;
+        contactEmail?: string;
+        contactPhone?: string;
+        allowedCountries?: string[];
+        allowedCategories?: string[];
+      };
+
+      if (body.name && body.name.trim().length >= 2) {
+        agency.name = body.name.trim();
+        USERS.forEach((u) => {
+          if (u.agencyId === agency.id) {
+            u.agencyName = agency.name;
+          }
+        });
+      }
+      if (body.country && body.country.trim().length >= 2) {
+        agency.country = body.country.trim();
+      }
+      if (body.contactPerson && body.contactPerson.trim().length >= 2) {
+        agency.contactPerson = body.contactPerson.trim();
+      }
+      if (body.contactEmail && body.contactEmail.includes('@')) {
+        agency.contactEmail = body.contactEmail.trim().toLowerCase();
+      }
+      if (typeof body.contactPhone === 'string') {
+        agency.contactPhone = body.contactPhone.trim() || undefined;
+      }
+      if (Array.isArray(body.allowedCountries) && body.allowedCountries.length > 0) {
+        agency.allowedCountries = body.allowedCountries.map((c) => String(c).trim()).filter(Boolean);
+      }
+      if (Array.isArray(body.allowedCategories) && body.allowedCategories.length > 0) {
+        agency.allowedCategories = body.allowedCategories.map((c) => String(c).trim()).filter(Boolean);
+      }
+
+      res.json(agency);
+    },
+  );
+
+  app.post(
     '/api/agencies/:id/quotas',
     requireAuth,
     requireRole('ADMIN', 'STAFF'),
@@ -1609,11 +2051,11 @@ async function startServer() {
       const quota = {
         id: `qt-${Date.now()}`,
         agencyId: agency.id,
-        jobCategory: String(req.body.jobCategory || 'General'),
-        targetCountry: String(req.body.targetCountry || 'Germany'),
-        openQuota: Number(req.body.openQuota) || 5,
+        jobCategory: String(req.body.jobCategory || 'Live-In Housemaid'),
+        targetCountry: String(req.body.targetCountry || 'UAE'),
+        openQuota: Number(req.body.openQuota) || 10,
         filledCount: 0,
-        salaryBandUsd: String(req.body.salaryBandUsd || '$2,200 - $2,800'),
+        salaryBandUsd: String(req.body.salaryBandUsd || '$550 - $850'),
         deadlineDate: String(req.body.deadlineDate || daysFromNowIso(90)),
       };
       agency.quotas.push(quota);
@@ -1631,8 +2073,252 @@ async function startServer() {
         res.status(404).json({ status: 404, code: 'NOT_FOUND', message: 'Agency not found' });
         return;
       }
-      agency.status = req.body.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE';
+      const nextStatus = req.body.status;
+      if (nextStatus === 'ACTIVE' || nextStatus === 'PENDING_APPROVAL' || nextStatus === 'SUSPENDED') {
+        agency.status = nextStatus;
+      }
       res.json(agency);
+    },
+  );
+
+  // --- Admin User Directory & Management ---
+  app.get(
+    '/api/users',
+    requireAuth,
+    requireRole('ADMIN'),
+    (req: AuthedRequest, res: Response) => {
+      const search = String(req.query.search || '').toLowerCase().trim();
+      const role = String(req.query.role || '').trim();
+      const status = String(req.query.status || '').trim();
+
+      let list = USERS.map(toPublicUser);
+      if (search) {
+        list = list.filter(
+          (u) =>
+            u.fullName.toLowerCase().includes(search) ||
+            u.email.toLowerCase().includes(search) ||
+            (u.agencyName && u.agencyName.toLowerCase().includes(search)),
+        );
+      }
+      if (role && role !== 'ALL') {
+        list = list.filter((u) => u.role === role);
+      }
+      if (status && status !== 'ALL') {
+        list = list.filter((u) => u.status === status);
+      }
+      res.json(list);
+    },
+  );
+
+  app.post(
+    '/api/users',
+    requireAuth,
+    requireRole('ADMIN'),
+    (req: AuthedRequest, res: Response) => {
+      const body = req.body as {
+        fullName?: string;
+        email?: string;
+        password?: string;
+        role?: UserRole;
+        agencyId?: string;
+      };
+
+      const fullName = String(body.fullName || '').trim();
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      const role = body.role;
+
+      if (
+        fullName.length < 2 ||
+        !email.includes('@') ||
+        password.length < 8 ||
+        (role !== 'ADMIN' && role !== 'STAFF' && role !== 'PARTNER_AGENCY')
+      ) {
+        res.status(400).json({
+          status: 400,
+          code: 'VALIDATION_ERROR',
+          message: 'Full name, valid email, 8+ char password, and valid role are required.',
+        });
+        return;
+      }
+
+      if (USERS.some((u) => u.email.toLowerCase() === email)) {
+        res.status(409).json({
+          status: 409,
+          code: 'EMAIL_EXISTS',
+          message: 'A user with this email address already exists.',
+        });
+        return;
+      }
+
+      let agencyId: string | undefined;
+      let agencyName: string | undefined;
+
+      if (role === 'PARTNER_AGENCY') {
+        const linkedAgency = AGENCIES.find((a) => a.id === body.agencyId);
+        if (!linkedAgency) {
+          res.status(400).json({
+            status: 400,
+            code: 'INVALID_AGENCY',
+            message: 'Partner agency users must be linked to an accredited partner agency.',
+          });
+          return;
+        }
+        agencyId = linkedAgency.id;
+        agencyName = linkedAgency.name;
+      }
+
+      const { salt, hash } = hashPassword(password);
+      const newUser: StoredUser = {
+        id: `usr-${Date.now()}`,
+        email,
+        fullName,
+        role,
+        agencyId,
+        agencyName,
+        status: 'ACTIVE',
+        passwordSalt: salt,
+        passwordHash: hash,
+        createdAt: new Date().toISOString(),
+        lastLoginAt: null,
+      };
+      USERS.push(newUser);
+      res.status(201).json(toPublicUser(newUser));
+    },
+  );
+
+  app.patch(
+    '/api/users/:id',
+    requireAuth,
+    requireRole('ADMIN'),
+    (req: AuthedRequest, res: Response) => {
+      const target = USERS.find((u) => u.id === req.params.id);
+      if (!target) {
+        res.status(404).json({ status: 404, code: 'NOT_FOUND', message: 'User not found' });
+        return;
+      }
+
+      const body = req.body as {
+        fullName?: string;
+        role?: UserRole;
+        agencyId?: string;
+        status?: 'ACTIVE' | 'SUSPENDED';
+      };
+
+      const isSelf = target.id === req.authUser?.sub;
+      if (isSelf && body.status === 'SUSPENDED') {
+        res.status(400).json({
+          status: 400,
+          code: 'SELF_LOCKOUT_BLOCKED',
+          message: 'You cannot suspend your own active administrator account.',
+        });
+        return;
+      }
+      if (isSelf && body.role && body.role !== 'ADMIN') {
+        res.status(400).json({
+          status: 400,
+          code: 'SELF_DEMOTE_BLOCKED',
+          message: 'You cannot remove your own Administrator role while signed in.',
+        });
+        return;
+      }
+
+      if (body.fullName && body.fullName.trim().length >= 2) {
+        target.fullName = body.fullName.trim();
+      }
+
+      const nextRole = body.role ?? target.role;
+      if (nextRole !== 'ADMIN' && nextRole !== 'STAFF' && nextRole !== 'PARTNER_AGENCY') {
+        res.status(400).json({ status: 400, code: 'VALIDATION_ERROR', message: 'Invalid role' });
+        return;
+      }
+
+      if (nextRole === 'PARTNER_AGENCY') {
+        const candidateAgencyId = body.agencyId ?? target.agencyId;
+        const linkedAgency = AGENCIES.find((a) => a.id === candidateAgencyId);
+        if (!linkedAgency) {
+          res.status(400).json({
+            status: 400,
+            code: 'INVALID_AGENCY',
+            message: 'Partner agency users must be linked to an accredited partner agency.',
+          });
+          return;
+        }
+        target.role = 'PARTNER_AGENCY';
+        target.agencyId = linkedAgency.id;
+        target.agencyName = linkedAgency.name;
+      } else {
+        target.role = nextRole;
+        target.agencyId = undefined;
+        target.agencyName = undefined;
+      }
+
+      if (body.status === 'ACTIVE' || body.status === 'SUSPENDED') {
+        target.status = body.status;
+      }
+
+      res.json(toPublicUser(target));
+    },
+  );
+
+  app.patch(
+    '/api/users/:id/password',
+    requireAuth,
+    requireRole('ADMIN'),
+    (req: AuthedRequest, res: Response) => {
+      const target = USERS.find((u) => u.id === req.params.id);
+      if (!target) {
+        res.status(404).json({ status: 404, code: 'NOT_FOUND', message: 'User not found' });
+        return;
+      }
+      const password = String((req.body as { password?: string }).password || '');
+      if (password.length < 8) {
+        res.status(400).json({
+          status: 400,
+          code: 'VALIDATION_ERROR',
+          message: 'New password must be at least 8 characters.',
+        });
+        return;
+      }
+      const { salt, hash } = hashPassword(password);
+      target.passwordSalt = salt;
+      target.passwordHash = hash;
+      res.json({ ok: true });
+    },
+  );
+
+  app.delete(
+    '/api/users/:id',
+    requireAuth,
+    requireRole('ADMIN'),
+    (req: AuthedRequest, res: Response) => {
+      const idx = USERS.findIndex((u) => u.id === req.params.id);
+      if (idx === -1) {
+        res.status(404).json({ status: 404, code: 'NOT_FOUND', message: 'User not found' });
+        return;
+      }
+      const target = USERS[idx];
+      if (target.id === req.authUser?.sub) {
+        res.status(400).json({
+          status: 400,
+          code: 'SELF_DELETE_BLOCKED',
+          message: 'You cannot delete your own active administrator account.',
+        });
+        return;
+      }
+      if (target.role === 'ADMIN') {
+        const remainingAdmins = USERS.filter((u) => u.role === 'ADMIN' && u.id !== target.id);
+        if (remainingAdmins.length === 0) {
+          res.status(400).json({
+            status: 400,
+            code: 'LAST_ADMIN_BLOCKED',
+            message: 'Cannot delete the last remaining system administrator.',
+          });
+          return;
+        }
+      }
+      USERS.splice(idx, 1);
+      res.json({ deleted: true });
     },
   );
 
@@ -1740,7 +2426,7 @@ async function startServer() {
         return;
       }
 
-      const agencyId = req.authUser!.agencyId || 'ag-nordwerk';
+      const agencyId = req.authUser!.agencyId || 'ag-alzahra';
       const agencyName = req.authUser!.agencyName || 'Partner Agency';
 
       if (mode === 'HOLD') {
@@ -1936,7 +2622,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Meridian Mobility server listening on http://localhost:${PORT}`);
+    console.log(`Gesgar server listening on http://localhost:${PORT}`);
   });
 }
 
