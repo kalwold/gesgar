@@ -152,8 +152,20 @@ export interface Applicant {
   preferredCountries: string[];
   expectedSalaryUsd: number;
   passportNumber: string;
+  passportIssueDate?: string;
+  passportPlaceOfIssue?: string;
   passportExpiryDate: string;
   visaExpiryDate?: string | null;
+  religion?: string;
+  dateOfBirth?: string;
+  placeOfBirth?: string;
+  address?: string;
+  maritalStatus?: string;
+  childrenCount?: number;
+  heightCm?: number;
+  weightKg?: number;
+  contractPeriod?: string;
+  monthlySalaryLabel?: string;
   bio: string;
   placementStatus: PlacementStatus;
   heldByAgencyId?: string | null;
@@ -174,6 +186,39 @@ export interface Applicant {
   updatedAt: string;
   documents?: ApplicantDocument[];
   auditLog?: AuditEvent[];
+}
+
+export interface ParsedCvData {
+  referenceCode?: string;
+  fullName: string;
+  age?: number;
+  gender?: 'MALE' | 'FEMALE' | 'OTHER';
+  nationality?: string;
+  religion?: string;
+  dateOfBirth?: string;
+  placeOfBirth?: string;
+  address?: string;
+  maritalStatus?: string;
+  childrenCount?: number;
+  heightCm?: number;
+  weightKg?: number;
+  phone?: string;
+  email?: string;
+  jobCategory: string;
+  jobTitle: string;
+  experienceYears: number;
+  educationLevel: string;
+  contractPeriod?: string;
+  monthlySalaryLabel?: string;
+  expectedSalaryUsd: number;
+  passportNumber?: string;
+  passportIssueDate?: string;
+  passportPlaceOfIssue?: string;
+  passportExpiryDate?: string;
+  skills: string[];
+  languages: { language: string; proficiency: 'BASIC' | 'CONVERSATIONAL' | 'FLUENT' | 'NATIVE' }[];
+  preferredCountries: string[];
+  bio: string;
 }
 
 export interface PartnerDemandQuota {

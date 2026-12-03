@@ -1,15 +1,27 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Plus, Search, X } from 'lucide-react';
-import { applicantsApi } from '../../api/services';
+import axios from 'axios';
+import {
+  CheckCircle2,
+  FileText,
+  FileUp,
+  Loader2,
+  Plus,
+  Search,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { applicantsApi, documentsApi } from '../../api/services';
 import { ExpiryAlertInline, PlacementStatusTag } from '../../components/StatusIndicator';
 import { TableRowSkeleton } from '../../components/Skeletons';
 import { useToast } from '../../components/ToastContext';
-import type { PlacementStatus } from '../../types';
+import type { ApiErrorResponse, ParsedCvData, PlacementStatus } from '../../types';
+
+const SAMPLE_GESGAR_CV_URL = '/assets/aistudio/S6090_ZEMZEM_JEILAN_MUKANNED_961d6509.pdf';
 
 const STATUS_OPTIONS: Array<{ value: PlacementStatus | ''; label: string }> = [
   { value: '', label: 'All Statuses' },
@@ -23,21 +35,39 @@ const STATUS_OPTIONS: Array<{ value: PlacementStatus | ''; label: string }> = [
   { value: 'REJECTED', label: 'Rejected' },
 ];
 
+const optionalNumberField = z.preprocess(
+  (val) => (val === '' || val === null || val === undefined ? undefined : Number(val)),
+  z.number().min(0).optional(),
+);
+
 const createApplicantSchema = z.object({
+  referenceCode: z.string().optional(),
   fullName: z.string().min(2, 'Full name is required'),
   age: z.coerce.number().int().min(18, 'Minimum age is 18').max(65, 'Maximum age is 65'),
   gender: z.enum(['MALE', 'FEMALE', 'OTHER']),
   nationality: z.string().min(2, 'Nationality is required'),
-  email: z.string().email('Valid email required'),
+  email: z.union([z.literal(''), z.string().email('Valid email required')]).optional(),
   phone: z.string().min(6, 'Phone number is required'),
+  religion: z.string().optional(),
+  dateOfBirth: z.string().optional(),
+  placeOfBirth: z.string().optional(),
+  address: z.string().optional(),
+  maritalStatus: z.string().optional(),
+  childrenCount: optionalNumberField,
+  heightCm: optionalNumberField,
+  weightKg: optionalNumberField,
+  contractPeriod: z.string().optional(),
+  monthlySalaryLabel: z.string().optional(),
   jobCategory: z.string().min(2, 'Job category is required'),
   jobTitle: z.string().min(2, 'Job title is required'),
   experienceYears: z.coerce.number().min(0).max(45),
   educationLevel: z.string().min(2, 'Education level required'),
   skillsText: z.string().min(2, 'Enter comma-separated skills'),
   countriesText: z.string().min(2, 'Enter comma-separated target countries'),
-  expectedSalaryUsd: z.coerce.number().min(300),
+  expectedSalaryUsd: z.coerce.number().min(200, 'Minimum salary is $200'),
   passportNumber: z.string().min(5, 'Passport number required'),
+  passportIssueDate: z.string().optional(),
+  passportPlaceOfIssue: z.string().optional(),
   passportExpiryDate: z.string().min(8, 'Passport expiry date required'),
   bio: z.string().min(10, 'Brief professional summary required'),
 });
@@ -48,6 +78,7 @@ export function ApplicantsDirectoryPage() {
   const [searchParams] = useSearchParams();
   const { pushToast } = useToast();
   const queryClient = useQueryClient();
+  const cvInputRef = useRef<HTMLInputElement | null>(null);
 
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<PlacementStatus | ''>('');
@@ -59,6 +90,15 @@ export function ApplicantsDirectoryPage() {
   >('ALL');
   const [expiringOnly, setExpiringOnly] = useState(searchParams.get('expiring') === 'true');
   const [isModalOpen, setIsModalOpen] = useState(false);
+
+  const [isParsingCv, setIsParsingCv] = useState(false);
+  const [isDraggingCv, setIsDraggingCv] = useState(false);
+  const [cvParseError, setCvParseError] = useState<string | null>(null);
+  const [pendingCvFile, setPendingCvFile] = useState<File | null>(null);
+  const [parsedSummary, setParsedSummary] = useState<string | null>(null);
+  const [extractedLanguages, setExtractedLanguages] = useState<
+    ParsedCvData['languages'] | undefined
+  >(undefined);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: [
@@ -88,23 +128,192 @@ export function ApplicantsDirectoryPage() {
     resolver: zodResolver(createApplicantSchema) as never,
     defaultValues: {
       gender: 'FEMALE',
-      nationality: 'Philippines',
+      nationality: 'Ethiopia',
       jobCategory: 'Live-In Housemaid',
       educationLevel: 'Secondary Certificate',
-      experienceYears: 4,
-      expectedSalaryUsd: 750,
+      experienceYears: 2,
+      expectedSalaryUsd: 450,
     },
   });
 
+  const applyParsedCvToForm = (parsed: ParsedCvData, file: File) => {
+    reset({
+      referenceCode: parsed.referenceCode || '',
+      fullName: parsed.fullName || '',
+      age: parsed.age ?? 25,
+      gender: parsed.gender || 'FEMALE',
+      nationality: parsed.nationality || 'Ethiopia',
+      email: parsed.email || '',
+      phone: parsed.phone || '',
+      religion: parsed.religion || '',
+      dateOfBirth: parsed.dateOfBirth || '',
+      placeOfBirth: parsed.placeOfBirth || '',
+      address: parsed.address || '',
+      maritalStatus: parsed.maritalStatus || '',
+      childrenCount: parsed.childrenCount,
+      heightCm: parsed.heightCm,
+      weightKg: parsed.weightKg,
+      contractPeriod: parsed.contractPeriod || '2 Years',
+      monthlySalaryLabel: parsed.monthlySalaryLabel || '',
+      jobCategory: parsed.jobCategory || 'Live-In Housemaid',
+      jobTitle: parsed.jobTitle || 'Live-In Housemaid',
+      experienceYears: parsed.experienceYears ?? 0,
+      educationLevel: parsed.educationLevel || 'Secondary Certificate',
+      skillsText:
+        parsed.skills && parsed.skills.length > 0 ? parsed.skills.join(', ') : 'Cleaning, Washing',
+      countriesText:
+        parsed.preferredCountries && parsed.preferredCountries.length > 0
+          ? parsed.preferredCountries.join(', ')
+          : 'Saudi Arabia, UAE',
+      expectedSalaryUsd: Math.max(200, Number(parsed.expectedSalaryUsd) || 270),
+      passportNumber: parsed.passportNumber || '',
+      passportIssueDate: parsed.passportIssueDate || '',
+      passportPlaceOfIssue: parsed.passportPlaceOfIssue || '',
+      passportExpiryDate: parsed.passportExpiryDate ? parsed.passportExpiryDate.slice(0, 10) : '',
+      bio: parsed.bio || '',
+    });
+
+    setExtractedLanguages(
+      parsed.languages && parsed.languages.length > 0 ? parsed.languages : undefined,
+    );
+    setPendingCvFile(file);
+    setParsedSummary(
+      `Extracted ${parsed.fullName}${parsed.referenceCode ? ` (Ref ${parsed.referenceCode})` : ''} from ${file.name}. Review fields below and click Register Applicant.`,
+    );
+  };
+
+  const handleCvFileUpload = async (file: File) => {
+    setCvParseError(null);
+    setIsParsingCv(true);
+    try {
+      const parsed = await applicantsApi.parseCvFromFile(file);
+      applyParsedCvToForm(parsed, file);
+      pushToast({
+        variant: 'success',
+        title: 'CV fields extracted',
+        description: `Auto-filled dossier for ${parsed.fullName}.`,
+      });
+    } catch (err: unknown) {
+      let msg = 'Could not extract data from CV file.';
+      if (axios.isAxiosError<ApiErrorResponse>(err) && err.response?.data?.message) {
+        msg = err.response.data.message;
+      }
+      setCvParseError(msg);
+      pushToast({
+        variant: 'error',
+        title: 'CV auto-fill failed',
+        description: msg,
+      });
+    } finally {
+      setIsParsingCv(false);
+    }
+  };
+
+  const handleLoadSampleCv = async () => {
+    setCvParseError(null);
+    setIsParsingCv(true);
+    try {
+      const response = await fetch(SAMPLE_GESGAR_CV_URL);
+      if (!response.ok) {
+        throw new Error('Could not load sample Gesgar CV PDF.');
+      }
+      const blob = await response.blob();
+      const sampleFile = new File([blob], 'S6090_ZEMZEM_JEILAN_MUKANNED.pdf', {
+        type: 'application/pdf',
+      });
+      const parsed = await applicantsApi.parseCvFromFile(sampleFile);
+      applyParsedCvToForm(parsed, sampleFile);
+      pushToast({
+        variant: 'success',
+        title: 'Sample Gesgar CV parsed',
+        description: `Auto-filled dossier for ${parsed.fullName}.`,
+      });
+    } catch (err: unknown) {
+      let msg = 'Could not extract data from the sample CV.';
+      if (axios.isAxiosError<ApiErrorResponse>(err) && err.response?.data?.message) {
+        msg = err.response.data.message;
+      } else if (err instanceof Error && err.message) {
+        msg = err.message;
+      }
+      setCvParseError(msg);
+      pushToast({
+        variant: 'error',
+        title: 'Sample CV auto-fill failed',
+        description: msg,
+      });
+    } finally {
+      setIsParsingCv(false);
+    }
+  };
+
+  const resetModalState = () => {
+    reset({
+      referenceCode: '',
+      fullName: '',
+      age: 25,
+      gender: 'FEMALE',
+      nationality: 'Ethiopia',
+      email: '',
+      phone: '',
+      religion: '',
+      dateOfBirth: '',
+      placeOfBirth: '',
+      address: '',
+      maritalStatus: '',
+      childrenCount: undefined,
+      heightCm: undefined,
+      weightKg: undefined,
+      contractPeriod: '',
+      monthlySalaryLabel: '',
+      jobCategory: 'Live-In Housemaid',
+      jobTitle: '',
+      experienceYears: 2,
+      educationLevel: 'Secondary Certificate',
+      skillsText: '',
+      countriesText: '',
+      expectedSalaryUsd: 450,
+      passportNumber: '',
+      passportIssueDate: '',
+      passportPlaceOfIssue: '',
+      passportExpiryDate: '',
+      bio: '',
+    });
+    setPendingCvFile(null);
+    setParsedSummary(null);
+    setCvParseError(null);
+    setExtractedLanguages(undefined);
+  };
+
+  const openModal = () => {
+    resetModalState();
+    setIsModalOpen(true);
+  };
+
+  const handleDirectCvPickClick = () => {
+    resetModalState();
+    cvInputRef.current?.click();
+  };
+
   const createMutation = useMutation({
-    mutationFn: (values: CreateApplicantValues) =>
-      applicantsApi.create({
+    mutationFn: async (values: CreateApplicantValues) => {
+      const created = await applicantsApi.create({
+        referenceCode: values.referenceCode?.trim() || undefined,
         fullName: values.fullName,
         age: values.age,
         gender: values.gender,
         nationality: values.nationality,
-        email: values.email,
+        email: values.email?.trim() || undefined,
         phone: values.phone,
+        religion: values.religion?.trim() || undefined,
+        dateOfBirth: values.dateOfBirth?.trim() || undefined,
+        placeOfBirth: values.placeOfBirth?.trim() || undefined,
+        address: values.address?.trim() || undefined,
+        maritalStatus: values.maritalStatus?.trim() || undefined,
+        childrenCount: values.childrenCount,
+        heightCm: values.heightCm,
+        weightKg: values.weightKg,
+        contractPeriod: values.contractPeriod?.trim() || undefined,
+        monthlySalaryLabel: values.monthlySalaryLabel?.trim() || undefined,
         jobCategory: values.jobCategory,
         jobTitle: values.jobTitle,
         experienceYears: values.experienceYears,
@@ -113,31 +322,55 @@ export function ApplicantsDirectoryPage() {
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean),
+        languages: extractedLanguages,
         preferredCountries: values.countriesText
           .split(',')
           .map((c) => c.trim())
           .filter(Boolean),
         expectedSalaryUsd: values.expectedSalaryUsd,
         passportNumber: values.passportNumber,
+        passportIssueDate: values.passportIssueDate?.trim() || undefined,
+        passportPlaceOfIssue: values.passportPlaceOfIssue?.trim() || undefined,
         passportExpiryDate: values.passportExpiryDate,
         bio: values.bio,
-      }),
-    onSuccess: (created) => {
+      });
+
+      let cvAttached = false;
+      if (pendingCvFile) {
+        try {
+          await documentsApi.uploadDocumentFlow({
+            applicantId: created.id,
+            documentType: 'CV',
+            file: pendingCvFile,
+            approvedForPartnerView: false,
+            onProgress: () => undefined,
+          });
+          cvAttached = true;
+        } catch {
+          cvAttached = false;
+        }
+      }
+
+      return { created, cvAttached };
+    },
+    onSuccess: ({ created, cvAttached }) => {
       pushToast({
         variant: 'success',
         title: 'Applicant registered',
-        description: `${created.fullName} (${created.referenceCode}) added to registry.`,
+        description: cvAttached
+          ? `${created.fullName} (${created.referenceCode}) added and CV attached to vault.`
+          : `${created.fullName} (${created.referenceCode}) added to registry.`,
       });
       void queryClient.invalidateQueries({ queryKey: ['applicants'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
-      reset();
+      resetModalState();
       setIsModalOpen(false);
     },
     onError: () => {
       pushToast({
         variant: 'error',
         title: 'Registration failed',
-        description: 'Could not register applicant. Verify all fields and try again.',
+        description: 'Could not register applicant. Verify all required fields and try again.',
       });
     },
   });
@@ -154,6 +387,23 @@ export function ApplicantsDirectoryPage() {
 
   return (
     <div className="space-y-5">
+      <input
+        ref={cvInputRef}
+        type="file"
+        accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) {
+            if (!isModalOpen) {
+              setIsModalOpen(true);
+            }
+            void handleCvFileUpload(file);
+          }
+          e.target.value = '';
+        }}
+      />
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -165,14 +415,24 @@ export function ApplicantsDirectoryPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setIsModalOpen(true)}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800 whitespace-nowrap shrink-0 self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          Register Applicant
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={handleDirectCvPickClick}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-sky-800 bg-sky-50 border border-sky-200 rounded-md hover:bg-sky-100 whitespace-nowrap shrink-0"
+          >
+            <FileUp className="w-4 h-4" />
+            Upload CV &amp; Auto-Fill
+          </button>
+          <button
+            type="button"
+            onClick={openModal}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800 whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            Register Applicant
+          </button>
+        </div>
       </div>
 
       {/* Filter Toolbar */}
@@ -408,9 +668,14 @@ export function ApplicantsDirectoryPage() {
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white border border-slate-200 rounded-lg shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+          <div className="bg-white border border-slate-200 rounded-lg shadow-xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-              <h3 className="text-sm font-semibold text-slate-900">Register New Applicant</h3>
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">Register New Applicant</h3>
+                <p className="text-[11px] text-slate-500">
+                  Upload a candidate CV to extract all dossier fields automatically, or fill manually.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
@@ -423,8 +688,104 @@ export function ApplicantsDirectoryPage() {
 
             <form
               onSubmit={handleSubmit((vals) => createMutation.mutate(vals))}
-              className="p-5 overflow-y-auto space-y-4"
+              className="p-5 overflow-y-auto space-y-5"
             >
+              {/* CV Upload & Auto-Fill Box */}
+              <div className="border border-sky-200 bg-sky-50/50 rounded-lg p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-sky-700 shrink-0" />
+                    <div>
+                      <p className="text-xs font-semibold text-slate-900">
+                        Upload Candidate CV to Auto-Fill (PDF / Image)
+                      </p>
+                      <p className="text-[11px] text-slate-600">
+                        Automatically extracts personal details, passport dates, skills, and attaches the CV to the Document Vault.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isParsingCv}
+                    onClick={() => void handleLoadSampleCv()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-800 bg-white border border-sky-300 rounded-md hover:bg-sky-50 disabled:opacity-50 whitespace-nowrap shrink-0"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    Try Sample CV (S6090)
+                  </button>
+                </div>
+
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDraggingCv(true);
+                  }}
+                  onDragLeave={() => setIsDraggingCv(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDraggingCv(false);
+                    const file = e.dataTransfer.files?.[0];
+                    if (file) void handleCvFileUpload(file);
+                  }}
+                  onClick={() => !isParsingCv && cvInputRef.current?.click()}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if ((e.key === 'Enter' || e.key === ' ') && !isParsingCv) {
+                      cvInputRef.current?.click();
+                    }
+                  }}
+                  className={`border-2 border-dashed rounded-md p-4 text-center cursor-pointer transition-colors ${
+                    isDraggingCv
+                      ? 'border-sky-600 bg-sky-100/70'
+                      : 'border-sky-300 bg-white hover:border-sky-500'
+                  }`}
+                >
+                  {isParsingCv ? (
+                    <div className="flex items-center justify-center gap-2 py-1 text-xs font-medium text-sky-800">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Scanning CV document and extracting applicant fields...
+                    </div>
+                  ) : (
+                    <div className="flex flex-col sm:flex-row items-center justify-center gap-2 text-xs text-slate-700">
+                      <FileUp className="w-4 h-4 text-sky-700 shrink-0" />
+                      <span>
+                        <strong className="font-semibold text-sky-800">Click to select a CV</strong> or
+                        drag &amp; drop PDF / JPG / PNG here
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {parsedSummary && (
+                  <div className="flex items-start justify-between gap-3 p-2.5 rounded-md bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+                    <div className="flex items-start gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                      <span>{parsedSummary}</span>
+                    </div>
+                    {pendingCvFile && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingCvFile(null);
+                          setParsedSummary(null);
+                        }}
+                        className="text-[11px] font-medium text-emerald-800 underline shrink-0"
+                      >
+                        Detach CV
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {cvParseError && (
+                  <div className="p-2.5 rounded-md bg-red-50 border border-red-200 text-xs text-red-800">
+                    {cvParseError}
+                  </div>
+                )}
+              </div>
+
+              {/* Core Registration Fields */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">Full Name</label>
@@ -436,7 +797,16 @@ export function ApplicantsDirectoryPage() {
                     <p className="text-[11px] text-red-600 mt-1">{errors.fullName.message}</p>
                   )}
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Ref No.</label>
+                    <input
+                      {...register('referenceCode')}
+                      placeholder="Auto"
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md font-mono"
+                    />
+                  </div>
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">Age</label>
                     <input
@@ -444,44 +814,60 @@ export function ApplicantsDirectoryPage() {
                       {...register('age')}
                       className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md font-mono"
                     />
+                    {errors.age && (
+                      <p className="text-[11px] text-red-600 mt-1">{errors.age.message}</p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">Gender</label>
                     <select
                       {...register('gender')}
-                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md bg-white"
+                      className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-md bg-white"
                     >
-                      <option value="MALE">Male</option>
                       <option value="FEMALE">Female</option>
+                      <option value="MALE">Male</option>
                       <option value="OTHER">Other</option>
                     </select>
                   </div>
                 </div>
+
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Email</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Email <span className="text-slate-400 font-normal">(Optional)</span>
+                  </label>
                   <input
                     type="email"
                     {...register('email')}
+                    placeholder="Optional if absent on CV"
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
                   />
                   {errors.email && (
                     <p className="text-[11px] text-red-600 mt-1">{errors.email.message}</p>
                   )}
                 </div>
+
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">Phone</label>
                   <input
                     {...register('phone')}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md font-mono"
                   />
+                  {errors.phone && (
+                    <p className="text-[11px] text-red-600 mt-1">{errors.phone.message}</p>
+                  )}
                 </div>
+
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">Nationality</label>
                   <input
                     {...register('nationality')}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
                   />
+                  {errors.nationality && (
+                    <p className="text-[11px] text-red-600 mt-1">{errors.nationality.message}</p>
+                  )}
                 </div>
+
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">Job Category</label>
                   <select
@@ -495,14 +881,19 @@ export function ApplicantsDirectoryPage() {
                     <option value="Villa & Estate Housekeeping">Villa &amp; Estate Housekeeping</option>
                   </select>
                 </div>
+
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">Job Title</label>
                   <input
                     {...register('jobTitle')}
-                    placeholder="e.g. Experienced Live-In Housemaid & Cook"
+                    placeholder="e.g. Live-In Housemaid"
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
                   />
+                  {errors.jobTitle && (
+                    <p className="text-[11px] text-red-600 mt-1">{errors.jobTitle.message}</p>
+                  )}
                 </div>
+
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">Exp (Years)</label>
@@ -519,8 +910,14 @@ export function ApplicantsDirectoryPage() {
                       {...register('expectedSalaryUsd')}
                       className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md font-mono"
                     />
+                    {errors.expectedSalaryUsd && (
+                      <p className="text-[11px] text-red-600 mt-1">
+                        {errors.expectedSalaryUsd.message}
+                      </p>
+                    )}
                   </div>
                 </div>
+
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
                     Passport Number
@@ -529,7 +926,11 @@ export function ApplicantsDirectoryPage() {
                     {...register('passportNumber')}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md font-mono"
                   />
+                  {errors.passportNumber && (
+                    <p className="text-[11px] text-red-600 mt-1">{errors.passportNumber.message}</p>
+                  )}
                 </div>
+
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
                     Passport Expiry Date
@@ -539,26 +940,173 @@ export function ApplicantsDirectoryPage() {
                     {...register('passportExpiryDate')}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md font-mono"
                   />
+                  {errors.passportExpiryDate && (
+                    <p className="text-[11px] text-red-600 mt-1">
+                      {errors.passportExpiryDate.message}
+                    </p>
+                  )}
                 </div>
+
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Skills (comma separated)
-                  </label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Education Level</label>
                   <input
-                    {...register('skillsText')}
-                    placeholder="Deep Cleaning, Laundry & Ironing, Kitchen Prep"
+                    {...register('educationLevel')}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
                   />
                 </div>
+
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
                     Preferred Countries
                   </label>
                   <input
                     {...register('countriesText')}
-                    placeholder="UAE, Saudi Arabia, Qatar"
+                    placeholder="Saudi Arabia, UAE, Qatar"
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
                   />
+                  {errors.countriesText && (
+                    <p className="text-[11px] text-red-600 mt-1">{errors.countriesText.message}</p>
+                  )}
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Skills (comma separated)
+                  </label>
+                  <input
+                    {...register('skillsText')}
+                    placeholder="Cleaning, Washing, Ironing, Baby Sitting, Children Care"
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
+                  />
+                  {errors.skillsText && (
+                    <p className="text-[11px] text-red-600 mt-1">{errors.skillsText.message}</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Extended Dossier Fields from CV */}
+              <div className="border-t border-slate-200 pt-4 space-y-3">
+                <p className="text-xs font-semibold text-slate-700">
+                  Personal Dossier &amp; Contract Details (Auto-filled from CV / Optional)
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Religion
+                    </label>
+                    <input
+                      {...register('religion')}
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Date of Birth
+                    </label>
+                    <input
+                      type="date"
+                      {...register('dateOfBirth')}
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Place of Birth
+                    </label>
+                    <input
+                      {...register('placeOfBirth')}
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Address / Region
+                    </label>
+                    <input
+                      {...register('address')}
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Marital Status
+                    </label>
+                    <input
+                      {...register('maritalStatus')}
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Children
+                    </label>
+                    <input
+                      type="number"
+                      {...register('childrenCount')}
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Height (cm)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      {...register('heightCm')}
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Weight (kg)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      {...register('weightKg')}
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Contract Period
+                    </label>
+                    <input
+                      {...register('contractPeriod')}
+                      placeholder="2 Years"
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Monthly Salary Label
+                    </label>
+                    <input
+                      {...register('monthlySalaryLabel')}
+                      placeholder="1,000 SR"
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Passport Issue Date
+                    </label>
+                    <input
+                      type="date"
+                      {...register('passportIssueDate')}
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Place of Issue
+                    </label>
+                    <input
+                      {...register('passportPlaceOfIssue')}
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -571,23 +1119,31 @@ export function ApplicantsDirectoryPage() {
                   {...register('bio')}
                   className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
                 />
+                {errors.bio && <p className="text-[11px] text-red-600 mt-1">{errors.bio.message}</p>}
               </div>
 
-              <div className="pt-3 border-t border-slate-200 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={createMutation.isPending}
-                  className="px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800 disabled:opacity-50"
-                >
-                  {createMutation.isPending ? 'Saving...' : 'Register Applicant'}
-                </button>
+              <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-500">
+                  {pendingCvFile
+                    ? `CV ready to attach: ${pendingCvFile.name}`
+                    : 'No CV file attached yet'}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsModalOpen(false)}
+                    className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={createMutation.isPending || isParsingCv}
+                    className="px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    {createMutation.isPending ? 'Saving...' : 'Register Applicant'}
+                  </button>
+                </div>
               </div>
             </form>
           </div>

@@ -1,20 +1,25 @@
 import React, { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import axios from 'axios';
 import {
   Check,
   Eye,
   FileText,
   Film,
   Image as ImageIcon,
+  Loader2,
   ShieldCheck,
+  Sparkles,
   UploadCloud,
   X,
 } from 'lucide-react';
-import { documentsApi } from '../api/services';
+import { applicantsApi, documentsApi } from '../api/services';
 import { ExpiryAlertInline, VerificationStatusIndicator } from './StatusIndicator';
 import { useToast } from './ToastContext';
 import { formatBytes, formatDateTime } from '../utils/dateUtils';
-import type { ApplicantDocument, DocumentType } from '../types';
+import type { ApiErrorResponse, ApplicantDocument, DocumentType, ParsedCvData } from '../types';
+
+const EXTRACTABLE_CV_MIMES = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
 
 const DOCUMENT_CATEGORIES: Array<{
   type: DocumentType;
@@ -26,7 +31,7 @@ const DOCUMENT_CATEGORIES: Array<{
   {
     type: 'CV',
     title: 'Curriculum Vitae (CV)',
-    acceptedMime: '.pdf,.doc,.docx,.html,application/pdf',
+    acceptedMime: '.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.html,application/pdf,image/*',
     maxMb: 15,
     requiresExpiry: false,
   },
@@ -87,12 +92,14 @@ interface DocumentVaultTabProps {
   applicantId: string;
   documents: ApplicantDocument[];
   onPreviewDocument: (doc: ApplicantDocument) => void;
+  onCvExtracted?: (data: ParsedCvData) => Promise<void> | void;
 }
 
 export function DocumentVaultTab({
   applicantId,
   documents,
   onPreviewDocument,
+  onCvExtracted,
 }: DocumentVaultTabProps) {
   const { pushToast } = useToast();
   const queryClient = useQueryClient();
@@ -101,6 +108,8 @@ export function DocumentVaultTab({
   const [selectedDocType, setSelectedDocType] = useState<DocumentType>('PASSPORT');
   const [expiryDate, setExpiryDate] = useState('');
   const [approvedForPartner, setApprovedForPartner] = useState(true);
+  const [autoFillFromUploadedCv, setAutoFillFromUploadedCv] = useState(true);
+  const [extractingDocId, setExtractingDocId] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [uploads, setUploads] = useState<UploadQueueItem[]>([]);
   const [rejectingDocId, setRejectingDocId] = useState<string | null>(null);
@@ -189,7 +198,7 @@ export function DocumentVaultTab({
     ]);
 
     try {
-      await documentsApi.uploadDocumentFlow({
+      const uploadedDoc = await documentsApi.uploadDocumentFlow({
         applicantId,
         documentType: docType,
         file,
@@ -213,6 +222,31 @@ export function DocumentVaultTab({
       setExpiryDate('');
       void queryClient.invalidateQueries({ queryKey: ['applicant', applicantId] });
       void queryClient.invalidateQueries({ queryKey: ['applicants'] });
+
+      if (
+        docType === 'CV' &&
+        autoFillFromUploadedCv &&
+        onCvExtracted &&
+        EXTRACTABLE_CV_MIMES.has(uploadedDoc.mimeType.toLowerCase())
+      ) {
+        setExtractingDocId(uploadedDoc.id);
+        try {
+          const parsed = await applicantsApi.parseStoredDocumentCv(uploadedDoc.id);
+          await onCvExtracted(parsed);
+        } catch (err: unknown) {
+          let msg = 'CV uploaded, but automatic profile extraction failed.';
+          if (axios.isAxiosError<ApiErrorResponse>(err) && err.response?.data?.message) {
+            msg = err.response.data.message;
+          }
+          pushToast({
+            variant: 'warning',
+            title: 'CV stored (auto-fill skipped)',
+            description: msg,
+          });
+        } finally {
+          setExtractingDocId(null);
+        }
+      }
     } catch {
       setUploads((prev) =>
         prev.map((u) =>
@@ -226,6 +260,27 @@ export function DocumentVaultTab({
         title: 'Upload failed',
         description: `Could not upload ${file.name} via presigned endpoint.`,
       });
+    }
+  };
+
+  const handleExtractStoredCv = async (doc: ApplicantDocument) => {
+    if (!onCvExtracted) return;
+    setExtractingDocId(doc.id);
+    try {
+      const parsed = await applicantsApi.parseStoredDocumentCv(doc.id);
+      await onCvExtracted(parsed);
+    } catch (err: unknown) {
+      let msg = 'Could not extract structured fields from this CV.';
+      if (axios.isAxiosError<ApiErrorResponse>(err) && err.response?.data?.message) {
+        msg = err.response.data.message;
+      }
+      pushToast({
+        variant: 'error',
+        title: 'CV extraction failed',
+        description: msg,
+      });
+    } finally {
+      setExtractingDocId(null);
     }
   };
 
@@ -289,7 +344,7 @@ export function DocumentVaultTab({
             />
           </div>
 
-          <div className="md:col-span-5 flex items-end pb-2">
+          <div className="md:col-span-5 flex flex-col justify-end gap-1.5 pb-1">
             <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
@@ -299,6 +354,17 @@ export function DocumentVaultTab({
               />
               Mark approved for Partner Agency viewing after upload
             </label>
+            {selectedDocType === 'CV' && onCvExtracted && (
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-sky-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoFillFromUploadedCv}
+                  onChange={(e) => setAutoFillFromUploadedCv(e.target.checked)}
+                  className="rounded border-slate-300 text-sky-700 focus:ring-sky-600"
+                />
+                Auto-extract &amp; fill applicant profile fields from uploaded CV
+              </label>
+            )}
           </div>
         </div>
 
@@ -448,7 +514,7 @@ export function DocumentVaultTab({
                       )}
 
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             onClick={() => onPreviewDocument(doc)}
@@ -457,6 +523,24 @@ export function DocumentVaultTab({
                             <Eye className="w-3.5 h-3.5" />
                             {doc.documentType === 'INTRO_VIDEO' ? 'Stream Video' : 'Preview'}
                           </button>
+
+                          {doc.documentType === 'CV' &&
+                            onCvExtracted &&
+                            EXTRACTABLE_CV_MIMES.has(doc.mimeType.toLowerCase()) && (
+                              <button
+                                type="button"
+                                disabled={extractingDocId === doc.id}
+                                onClick={() => void handleExtractStoredCv(doc)}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-sky-800 bg-white border border-sky-300 rounded hover:bg-sky-50 disabled:opacity-50 whitespace-nowrap"
+                              >
+                                {extractingDocId === doc.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Sparkles className="w-3.5 h-3.5" />
+                                )}
+                                {extractingDocId === doc.id ? 'Scanning CV...' : 'Auto-Fill Profile'}
+                              </button>
+                            )}
 
                           <button
                             type="button"

@@ -4,11 +4,14 @@ import fs from 'fs';
 import path from 'path';
 import express, { NextFunction, Request, Response } from 'express';
 import { createServer as createViteServer } from 'vite';
+import { GoogleGenAI, Type } from '@google/genai';
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type {
   Applicant,
   ApplicantDocument,
   AuditEvent,
   AuthUser,
+  ParsedCvData,
   PartnerAgency,
   PartnerPickRecord,
   PlacementStatus,
@@ -158,6 +161,514 @@ function daysFromNowIso(days: number): string {
 
 function hoursFromNowIso(hours: number): string {
   return new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+}
+
+const ALLOWED_CV_MIME_TYPES = new Set([
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+
+function normalizeCvDateToIso(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  const isoMatch = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(trimmed);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+  }
+  const dmyMatch = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/.exec(trimmed);
+  if (dmyMatch) {
+    return `${dmyMatch[3]}-${dmyMatch[2].padStart(2, '0')}-${dmyMatch[1].padStart(2, '0')}`;
+  }
+  return undefined;
+}
+
+function mapCvLanguageProficiency(
+  raw?: string,
+): 'BASIC' | 'CONVERSATIONAL' | 'FLUENT' | 'NATIVE' {
+  const val = String(raw || '').toUpperCase().trim();
+  if (val.includes('NATIVE')) return 'NATIVE';
+  if (val.includes('FLUENT') || val.includes('VERY GOOD') || val.includes('EXCELLENT')) return 'FLUENT';
+  if (val.includes('FAIR') || val.includes('GOOD') || val.includes('INTERMEDIATE')) return 'CONVERSATIONAL';
+  return 'BASIC';
+}
+
+function parseSalaryUsdFromLabel(raw?: string): number {
+  if (!raw) return 300;
+  const cleaned = raw.replace(/,/g, '');
+  const numMatch = /(\d+(?:\.\d+)?)/.exec(cleaned);
+  if (!numMatch) return 300;
+  const amount = Number(numMatch[1]);
+  if (!Number.isFinite(amount) || amount <= 0) return 300;
+  const upper = raw.toUpperCase();
+  if (upper.includes('SR') || upper.includes('SAR')) {
+    return Math.max(200, Math.round(amount * 0.27));
+  }
+  if (upper.includes('AED') || upper.includes('QAR')) {
+    return Math.max(200, Math.round(amount * 0.272));
+  }
+  if (upper.includes('KWD')) {
+    return Math.max(200, Math.round(amount * 3.25));
+  }
+  return Math.max(200, Math.round(amount));
+}
+
+function mapCvJobCategory(postApplied?: string, skills: string[] = []): string {
+  const upper = String(postApplied || '').toUpperCase();
+  if (upper.includes('ELDER')) return 'Housekeeper & Elderly Care';
+  if (upper.includes('VILLA') || upper.includes('ESTATE')) return 'Villa & Estate Housekeeping';
+  if (upper.includes('NANNY') || upper.includes('BABY') || upper.includes('CHILD')) {
+    return 'Housekeeper & Childcare';
+  }
+  if (upper.includes('GENERAL') || upper.includes('CLEANER')) return 'General Housekeeping';
+  if (
+    skills.some((s) => /baby|child/i.test(s)) &&
+    !upper.includes('HOUSE MAID') &&
+    !upper.includes('HOUSEMAID')
+  ) {
+    return 'Housekeeper & Childcare';
+  }
+  return 'Live-In Housemaid';
+}
+
+async function extractApplicantFromPdfText(
+  pdfBuffer: Buffer,
+  fileName: string,
+): Promise<ParsedCvData | null> {
+  const loadingTask = pdfjsLib.getDocument({
+    data: new Uint8Array(pdfBuffer),
+    useSystemFonts: true,
+    disableFontFace: true,
+  });
+  const doc = await loadingTask.promise;
+
+  interface PdfWord {
+    x: number;
+    y: number;
+    text: string;
+  }
+
+  const allWords: PdfWord[] = [];
+  const plainLines: string[] = [];
+
+  for (let p = 1; p <= doc.numPages; p++) {
+    const page = await doc.getPage(p);
+    const content = await page.getTextContent();
+    const rowBuckets = new Map<number, Array<{ x: number; text: string }>>();
+
+    for (const rawItem of content.items as Array<{ str?: string; transform?: number[] }>) {
+      const str = (rawItem.str || '').trim();
+      if (!str || !Array.isArray(rawItem.transform)) continue;
+      const x = Math.round(rawItem.transform[4]);
+      const y = Math.round(rawItem.transform[5] / 4) * 4 + (doc.numPages - p) * 1000;
+      allWords.push({ x, y, text: str });
+      if (!rowBuckets.has(y)) rowBuckets.set(y, []);
+      rowBuckets.get(y)!.push({ x, text: str });
+    }
+
+    const sortedYs = Array.from(rowBuckets.keys()).sort((a, b) => b - a);
+    for (const y of sortedYs) {
+      const rowText = rowBuckets
+        .get(y)!
+        .sort((a, b) => a.x - b.x)
+        .map((w) => w.text)
+        .join(' ');
+      if (rowText.trim()) plainLines.push(rowText.trim());
+    }
+  }
+
+  const fullText = plainLines.join('\n');
+  if (allWords.length === 0 || fullText.trim().length < 20) {
+    return null;
+  }
+
+  const isGesgarForm =
+    /application for employment/i.test(fullText) ||
+    (/reference no\./i.test(fullText) && /passport/i.test(fullText));
+
+  if (isGesgarForm) {
+    const isAsciiText = (t: string) => /[A-Za-z0-9]/.test(t) && !/[\u0600-\u06FF\uE000-\uF8FF]/.test(t);
+
+    const findRightValueForLabel = (
+      labelRegex: RegExp,
+      minX: number,
+      maxX: number,
+      yTolerance = 8,
+    ): string | undefined => {
+      const labelWord = allWords.find((w) => w.x < minX && labelRegex.test(w.text));
+      if (!labelWord) return undefined;
+      const candidates = allWords
+        .filter(
+          (w) =>
+            Math.abs(w.y - labelWord.y) <= yTolerance &&
+            w.x >= minX &&
+            w.x < maxX &&
+            isAsciiText(w.text),
+        )
+        .sort((a, b) => a.x - b.x);
+      return candidates.length > 0 ? candidates.map((c) => c.text).join(' ').trim() : undefined;
+    };
+
+    const findInSection = (
+      labelRegex: RegExp,
+      labelMinX: number,
+      labelMaxX: number,
+      valMinX: number,
+      valMaxX: number,
+      yTolerance = 8,
+    ): string | undefined => {
+      const labelWord = allWords.find(
+        (w) => w.x >= labelMinX && w.x < labelMaxX && labelRegex.test(w.text),
+      );
+      if (!labelWord) return undefined;
+      const candidates = allWords
+        .filter(
+          (w) =>
+            Math.abs(w.y - labelWord.y) <= yTolerance &&
+            w.x >= valMinX &&
+            w.x < valMaxX &&
+            isAsciiText(w.text),
+        )
+        .sort((a, b) => a.x - b.x);
+      return candidates.length > 0 ? candidates.map((c) => c.text).join(' ').trim() : undefined;
+    };
+
+    const referenceCode = findRightValueForLabel(/^Reference No\.?$/i, 140, 380);
+    const postApplied = findRightValueForLabel(/^Post Applied For/i, 140, 380) || 'HOUSE MAID';
+    const monthlySalaryLabel = findRightValueForLabel(/^Monthly Salary/i, 140, 380);
+    const contractPeriod = findRightValueForLabel(/^Contract Period/i, 140, 380);
+
+    const phoneWord = allWords.find((w) => w.x < 135 && /^Phone No\.?$/i.test(w.text));
+    let phone: string | undefined;
+    let fullName: string | undefined;
+    if (phoneWord) {
+      const rowItems = allWords
+        .filter((w) => Math.abs(w.y - phoneWord.y) <= 8 && w.x >= 135 && isAsciiText(w.text))
+        .sort((a, b) => a.x - b.x);
+      const phoneItem = rowItems.find((r) => /^\+?[\d\s-]{6,}$/.test(r.text) && r.x < 340);
+      if (phoneItem) phone = phoneItem.text.trim();
+      const nameItems = rowItems.filter((r) => r !== phoneItem && r.x >= 300);
+      if (nameItems.length > 0) {
+        fullName = nameItems.map((n) => n.text).join(' ').trim();
+      }
+    }
+
+    const nationality = findInSection(/^Nationality$/i, 0, 140, 130, 240) || 'Ethiopia';
+    const religion = findInSection(/^Religion$/i, 0, 140, 130, 240);
+    const dobRaw = findInSection(/^Date of Birth$/i, 0, 140, 130, 240);
+    const placeOfBirth = findInSection(/^Place of Birth$/i, 0, 140, 130, 240);
+    const ageRaw = findInSection(/^Age$/i, 0, 140, 130, 240);
+    const address = findInSection(/^Address$/i, 0, 140, 130, 240);
+    const maritalStatus = findInSection(/^Marital Status$/i, 0, 140, 130, 240);
+    const childrenRaw = findInSection(/^No\.? of Children$/i, 0, 140, 130, 240);
+    const heightRaw = findInSection(/^Height$/i, 0, 140, 130, 240);
+    const weightRaw = findInSection(/^Weight$/i, 0, 140, 130, 240);
+
+    const englishRaw = findInSection(/^English$/i, 0, 140, 130, 240);
+    const arabicRaw = findInSection(/^Arabic$/i, 0, 140, 130, 240);
+    const educationRaw = findInSection(/^Education$/i, 0, 140, 130, 240);
+    const expPeriodRaw = findInSection(/^Period$/i, 0, 140, 130, 250);
+
+    const passportNumber = findInSection(/^Passport No\.?$/i, 290, 410, 390, 520);
+    const passportIssueRaw = findInSection(/^Issue Date$/i, 290, 410, 390, 520);
+    const passportPlaceOfIssue = findInSection(/^Place of Issue$/i, 290, 410, 390, 520);
+    const passportExpiryRaw = findInSection(/^Expiry Date$/i, 290, 410, 390, 520);
+
+    const skillDefs: Array<{ regex: RegExp; label: string }> = [
+      { regex: /^Co+cking$/i, label: 'Cooking' },
+      { regex: /^Cleaning$/i, label: 'Cleaning' },
+      { regex: /^Washing$/i, label: 'Washing' },
+      { regex: /^Ironing$/i, label: 'Ironing' },
+      { regex: /^Baby Sitting$/i, label: 'Baby Sitting' },
+      { regex: /^Children Care$/i, label: 'Children Care' },
+      { regex: /^Arabic Cooking$/i, label: 'Arabic Cooking' },
+      { regex: /^Sewing$/i, label: 'Sewing' },
+    ];
+    const skills: string[] = [];
+    for (const s of skillDefs) {
+      const val = findInSection(s.regex, 0, 150, 145, 245);
+      if (val && /^YES/i.test(val)) {
+        skills.push(s.label);
+      }
+    }
+
+    const languages: ParsedCvData['languages'] = [];
+    if (englishRaw) {
+      languages.push({ language: 'English', proficiency: mapCvLanguageProficiency(englishRaw) });
+    }
+    if (arabicRaw) {
+      languages.push({ language: 'Arabic', proficiency: mapCvLanguageProficiency(arabicRaw) });
+    }
+    if (languages.length === 0) {
+      languages.push({ language: 'English', proficiency: 'BASIC' });
+    }
+
+    let experienceYears = 0;
+    if (expPeriodRaw) {
+      const expMatch = /(\d+)/.exec(expPeriodRaw);
+      if (expMatch) experienceYears = Number(expMatch[1]);
+    }
+
+    const expectedSalaryUsd = parseSalaryUsdFromLabel(monthlySalaryLabel);
+    const preferredCountries =
+      monthlySalaryLabel && /SR|SAR/i.test(monthlySalaryLabel)
+        ? ['Saudi Arabia', 'UAE']
+        : ['UAE', 'Saudi Arabia'];
+
+    const ageNum = ageRaw ? Number(ageRaw) : undefined;
+    const childrenNum = childrenRaw !== undefined ? Number(childrenRaw) : undefined;
+    const heightNum = heightRaw ? Number(heightRaw) : undefined;
+    const weightNum = weightRaw ? Number(weightRaw) : undefined;
+    const resolvedSkills = skills.length > 0 ? skills : ['Cleaning', 'Housekeeping'];
+    const jobCategory = mapCvJobCategory(postApplied, resolvedSkills);
+    const educationLevel = educationRaw
+      ? educationRaw.charAt(0).toUpperCase() + educationRaw.slice(1).toLowerCase()
+      : 'Primary';
+
+    const bio = `${nationality} ${postApplied.toLowerCase()} applicant (${educationLevel} education) skilled in ${resolvedSkills.join(', ')}. Ready for a ${contractPeriod || '2 Years'} overseas household placement${monthlySalaryLabel ? ` at ${monthlySalaryLabel}` : ''}.`;
+
+    return {
+      referenceCode,
+      fullName: fullName || path.basename(fileName, path.extname(fileName)),
+      age: Number.isFinite(ageNum) ? ageNum : undefined,
+      gender: 'FEMALE',
+      nationality,
+      religion,
+      dateOfBirth: normalizeCvDateToIso(dobRaw),
+      placeOfBirth,
+      address,
+      maritalStatus,
+      childrenCount: Number.isFinite(childrenNum) ? childrenNum : undefined,
+      heightCm: Number.isFinite(heightNum) ? heightNum : undefined,
+      weightKg: Number.isFinite(weightNum) ? weightNum : undefined,
+      phone,
+      jobCategory,
+      jobTitle: postApplied,
+      experienceYears,
+      educationLevel,
+      contractPeriod,
+      monthlySalaryLabel,
+      expectedSalaryUsd,
+      passportNumber,
+      passportIssueDate: normalizeCvDateToIso(passportIssueRaw),
+      passportPlaceOfIssue,
+      passportExpiryDate: normalizeCvDateToIso(passportExpiryRaw),
+      skills: resolvedSkills,
+      languages,
+      preferredCountries,
+      bio,
+    };
+  }
+
+  // Generic text-based CV PDF extraction fallback
+  const emailMatch = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.exec(fullText);
+  const phoneMatch = /(?:\+?\d[\d\s()-]{7,}\d)/.exec(fullText);
+  const passportMatch = /(?:Passport\s*(?:No\.?|Number|#)?[:\s]*)([A-Z0-9]{6,12})/i.exec(fullText);
+  const nameLine = plainLines.find(
+    (l) => l.length >= 4 && l.length <= 60 && /^[A-Za-z\s.'-]+$/.test(l),
+  );
+  const knownSkills = [
+    'Cooking',
+    'Cleaning',
+    'Washing',
+    'Ironing',
+    'Baby Sitting',
+    'Children Care',
+    'Elderly Care',
+    'Laundry',
+    'Housekeeping',
+  ].filter((skill) => new RegExp(skill, 'i').test(fullText));
+
+  return {
+    fullName: nameLine || path.basename(fileName, path.extname(fileName)),
+    gender: 'FEMALE',
+    nationality: /Ethiopia/i.test(fullText)
+      ? 'Ethiopia'
+      : /Philippines/i.test(fullText)
+        ? 'Philippines'
+        : 'Ethiopia',
+    email: emailMatch?.[0],
+    phone: phoneMatch?.[0]?.trim(),
+    jobCategory: mapCvJobCategory(fullText, knownSkills),
+    jobTitle: /house\s*maid|housemaid/i.test(fullText) ? 'House Maid' : 'Housekeeper',
+    experienceYears: 0,
+    educationLevel: /secondary|high school/i.test(fullText) ? 'Secondary' : 'Primary',
+    expectedSalaryUsd: 300,
+    passportNumber: passportMatch?.[1],
+    skills: knownSkills.length > 0 ? knownSkills : ['Cleaning', 'Housekeeping'],
+    languages: [{ language: 'English', proficiency: 'BASIC' }],
+    preferredCountries: ['Saudi Arabia', 'UAE'],
+    bio: plainLines.slice(0, 4).join(' ').slice(0, 260),
+  };
+}
+
+async function extractApplicantFromCv(params: {
+  mimeType: string;
+  dataBase64: string;
+  fileName: string;
+}): Promise<ParsedCvData> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    if (params.mimeType === 'application/pdf') {
+      const pdfParsed = await extractApplicantFromPdfText(
+        Buffer.from(params.dataBase64, 'base64'),
+        params.fileName,
+      );
+      if (pdfParsed) {
+        return pdfParsed;
+      }
+    }
+    const err = new Error(
+      'Gemini API key is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets to extract scanned image CVs.',
+    ) as Error & { status?: number; code?: string };
+    err.status = 503;
+    err.code = 'GEMINI_API_KEY_MISSING';
+    throw err;
+  }
+
+  const ai = new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+
+  const prompt = `You are a structured data extractor for Gesgar Foreign Employment Agency domestic worker & housemaid CVs.
+Extract all applicant fields from the uploaded CV document (${params.fileName}) accurately.
+Rules:
+1. Dates (dateOfBirth, passportIssueDate, passportExpiryDate) MUST be converted to ISO YYYY-MM-DD format (e.g. 20/09/1999 -> 1999-09-20, 23/06/2036 -> 2036-06-23).
+2. For Skills & Experience tables (e.g. Cooking, Cleaning, Washing, Ironing, Baby Sitting, Children Care, Arabic Cooking, Sewing), ONLY include skills marked YES or confirmed. Exclude any marked NO.
+3. Map Post Applied For to one of these jobCategory values: "Live-In Housemaid", "General Housekeeping", "Housekeeper & Childcare", "Housekeeper & Elderly Care", "Villa & Estate Housekeeping". If Baby Sitting / Children Care is YES alongside House Maid, choose "Housekeeper & Childcare" or "Live-In Housemaid".
+4. Map language ratings: POOR -> BASIC, FAIR/GOOD -> CONVERSATIONAL, VERY GOOD/FLUENT -> FLUENT, NATIVE -> NATIVE.
+5. For monthlySalaryLabel keep the exact label (e.g. "1,000 SR"), and for expectedSalaryUsd convert to an approximate monthly USD integer (1 SR = 0.27 USD, so 1,000 SR = 270). If salary is missing, default to 300.
+6. If work experience period is blank/empty, set experienceYears to 0.
+7. If target country isn't explicitly named but salary is in SR (Saudi Riyal), include "Saudi Arabia" in preferredCountries (e.g. ["Saudi Arabia", "UAE"]).
+8. Write a concise 2-sentence factual bio summarizing nationality, education, verified skills, and contract readiness.`;
+
+  const response = await ai.models.generateContent({
+    model: 'gemini-4-hydrogen',
+    contents: {
+      parts: [
+        {
+          inlineData: {
+            mimeType: params.mimeType,
+            data: params.dataBase64,
+          },
+        },
+        { text: prompt },
+      ],
+    },
+    config: {
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          referenceCode: { type: Type.STRING },
+          fullName: { type: Type.STRING },
+          age: { type: Type.INTEGER },
+          gender: { type: Type.STRING },
+          nationality: { type: Type.STRING },
+          religion: { type: Type.STRING },
+          dateOfBirth: { type: Type.STRING },
+          placeOfBirth: { type: Type.STRING },
+          address: { type: Type.STRING },
+          maritalStatus: { type: Type.STRING },
+          childrenCount: { type: Type.INTEGER },
+          heightCm: { type: Type.NUMBER },
+          weightKg: { type: Type.NUMBER },
+          phone: { type: Type.STRING },
+          email: { type: Type.STRING },
+          jobCategory: { type: Type.STRING },
+          jobTitle: { type: Type.STRING },
+          experienceYears: { type: Type.INTEGER },
+          educationLevel: { type: Type.STRING },
+          contractPeriod: { type: Type.STRING },
+          monthlySalaryLabel: { type: Type.STRING },
+          expectedSalaryUsd: { type: Type.INTEGER },
+          passportNumber: { type: Type.STRING },
+          passportIssueDate: { type: Type.STRING },
+          passportPlaceOfIssue: { type: Type.STRING },
+          passportExpiryDate: { type: Type.STRING },
+          skills: { type: Type.ARRAY, items: { type: Type.STRING } },
+          languages: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                language: { type: Type.STRING },
+                proficiency: { type: Type.STRING },
+              },
+            },
+          },
+          preferredCountries: { type: Type.ARRAY, items: { type: Type.STRING } },
+          bio: { type: Type.STRING },
+        },
+      },
+    },
+  });
+
+  const rawText = (response.text ?? '{}').trim();
+  const parsed = JSON.parse(rawText) as Partial<ParsedCvData>;
+
+  const normalizedGender =
+    parsed.gender === 'MALE' || parsed.gender === 'FEMALE' || parsed.gender === 'OTHER'
+      ? parsed.gender
+      : 'FEMALE';
+
+  const normalizedLanguages = Array.isArray(parsed.languages)
+    ? parsed.languages
+        .filter((l) => l && l.language)
+        .map((l) => {
+          const p = String(l.proficiency || 'BASIC').toUpperCase();
+          const proficiency: 'BASIC' | 'CONVERSATIONAL' | 'FLUENT' | 'NATIVE' =
+            p === 'NATIVE' || p === 'FLUENT' || p === 'CONVERSATIONAL' ? p : 'BASIC';
+          return { language: String(l.language).trim(), proficiency };
+        })
+    : [{ language: 'English', proficiency: 'BASIC' as const }];
+
+  return {
+    referenceCode: parsed.referenceCode || undefined,
+    fullName: parsed.fullName || 'Unnamed Applicant',
+    age: typeof parsed.age === 'number' ? parsed.age : undefined,
+    gender: normalizedGender,
+    nationality: parsed.nationality || 'Ethiopia',
+    religion: parsed.religion || undefined,
+    dateOfBirth: parsed.dateOfBirth || undefined,
+    placeOfBirth: parsed.placeOfBirth || undefined,
+    address: parsed.address || undefined,
+    maritalStatus: parsed.maritalStatus || undefined,
+    childrenCount: typeof parsed.childrenCount === 'number' ? parsed.childrenCount : undefined,
+    heightCm: typeof parsed.heightCm === 'number' ? parsed.heightCm : undefined,
+    weightKg: typeof parsed.weightKg === 'number' ? parsed.weightKg : undefined,
+    phone: parsed.phone || undefined,
+    email: parsed.email || undefined,
+    jobCategory: parsed.jobCategory || 'Live-In Housemaid',
+    jobTitle: parsed.jobTitle || 'House Maid',
+    experienceYears: typeof parsed.experienceYears === 'number' ? parsed.experienceYears : 0,
+    educationLevel: parsed.educationLevel || 'Primary',
+    contractPeriod: parsed.contractPeriod || undefined,
+    monthlySalaryLabel: parsed.monthlySalaryLabel || undefined,
+    expectedSalaryUsd:
+      typeof parsed.expectedSalaryUsd === 'number' && parsed.expectedSalaryUsd >= 200
+        ? parsed.expectedSalaryUsd
+        : 300,
+    passportNumber: parsed.passportNumber || undefined,
+    passportIssueDate: parsed.passportIssueDate || undefined,
+    passportPlaceOfIssue: parsed.passportPlaceOfIssue || undefined,
+    passportExpiryDate: parsed.passportExpiryDate || undefined,
+    skills: Array.isArray(parsed.skills) ? parsed.skills.filter(Boolean) : ['Cleaning'],
+    languages: normalizedLanguages,
+    preferredCountries:
+      Array.isArray(parsed.preferredCountries) && parsed.preferredCountries.length > 0
+        ? parsed.preferredCountries.filter(Boolean)
+        : ['Saudi Arabia', 'UAE'],
+    bio:
+      parsed.bio ||
+      `${parsed.nationality || 'International'} domestic worker applicant ready for household placement.`,
+  };
 }
 
 // ============================================================================
@@ -1118,17 +1629,65 @@ async function startServer() {
     },
   );
 
+  app.post(
+    '/api/applicants/parse-cv',
+    express.json({ limit: '25mb' }),
+    requireAuth,
+    requireRole('ADMIN', 'STAFF'),
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const body = req.body as {
+          fileName?: string;
+          mimeType?: string;
+          dataBase64?: string;
+        };
+        const fileName = String(body.fileName || 'cv.pdf').trim();
+        const mimeType = String(body.mimeType || '').toLowerCase().trim();
+        const dataBase64 = String(body.dataBase64 || '').trim();
+
+        if (!ALLOWED_CV_MIME_TYPES.has(mimeType)) {
+          res.status(400).json({
+            status: 400,
+            code: 'UNSUPPORTED_CV_FORMAT',
+            message: 'Upload a PDF, JPG, PNG, or WebP CV file for automatic extraction.',
+          });
+          return;
+        }
+        if (!dataBase64 || dataBase64.length > 20 * 1024 * 1024) {
+          res.status(400).json({
+            status: 400,
+            code: 'INVALID_CV_PAYLOAD',
+            message: 'CV file payload is missing or exceeds the 15 MB limit.',
+          });
+          return;
+        }
+
+        const extracted = await extractApplicantFromCv({ fileName, mimeType, dataBase64 });
+        res.json(extracted);
+      } catch (err: unknown) {
+        const e = err as Error & { status?: number; code?: string };
+        const status = e.status || 500;
+        res.status(status).json({
+          status,
+          code: e.code || 'CV_EXTRACTION_FAILED',
+          message: e.message || 'Could not extract structured fields from CV.',
+        });
+      }
+    },
+  );
+
   app.use(express.json({ limit: '2mb' }));
 
   // --- Auth Endpoints ---
   app.post('/api/auth/login', (req: Request, res: Response) => {
     const { email, password } = req.body as { email?: string; password?: string };
-    if (!email || !password) {
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    if (!normalizedEmail || !password) {
       res.status(400).json({ status: 400, code: 'BAD_REQUEST', message: 'Email and password required' });
       return;
     }
 
-    const found = USERS.find((u) => u.email.toLowerCase() === email.toLowerCase());
+    const found = USERS.find((u) => u.email.toLowerCase() === normalizedEmail);
     if (!found || !verifyPassword(password, found.passwordSalt, found.passwordHash)) {
       res.status(401).json({ status: 401, code: 'INVALID_CREDENTIALS', message: 'Invalid credentials' });
       return;
@@ -1496,22 +2055,37 @@ async function startServer() {
       const id = `app-${Date.now()}`;
       const newApplicant: Applicant = {
         id,
-        referenceCode: `APP-2026-${Math.floor(500 + Math.random() * 499)}`,
+        referenceCode: body.referenceCode?.trim() || `APP-2026-${Math.floor(500 + Math.random() * 499)}`,
         fullName: body.fullName || 'Unnamed Applicant',
         age: Number(body.age) || 28,
         gender: body.gender || 'FEMALE',
-        nationality: body.nationality || 'Philippines',
-        email: body.email || 'applicant@example.org',
+        nationality: body.nationality || 'Ethiopia',
+        email: body.email?.trim() || '—',
         phone: body.phone || '+1 000 000 0000',
+        religion: body.religion?.trim() || undefined,
+        dateOfBirth: body.dateOfBirth?.trim() || undefined,
+        placeOfBirth: body.placeOfBirth?.trim() || undefined,
+        address: body.address?.trim() || undefined,
+        maritalStatus: body.maritalStatus?.trim() || undefined,
+        childrenCount: typeof body.childrenCount === 'number' ? body.childrenCount : undefined,
+        heightCm: typeof body.heightCm === 'number' ? body.heightCm : undefined,
+        weightKg: typeof body.weightKg === 'number' ? body.weightKg : undefined,
+        contractPeriod: body.contractPeriod?.trim() || undefined,
+        monthlySalaryLabel: body.monthlySalaryLabel?.trim() || undefined,
         jobCategory: body.jobCategory || 'Live-In Housemaid',
         jobTitle: body.jobTitle || 'Live-In Housemaid & Housekeeper',
-        experienceYears: Number(body.experienceYears) || 2,
+        experienceYears: typeof body.experienceYears === 'number' ? body.experienceYears : 0,
         educationLevel: body.educationLevel || 'Secondary Certificate',
         skills: Array.isArray(body.skills) ? body.skills : [],
-        languages: [{ language: 'English', proficiency: 'CONVERSATIONAL' }],
+        languages:
+          Array.isArray(body.languages) && body.languages.length > 0
+            ? body.languages
+            : [{ language: 'English', proficiency: 'CONVERSATIONAL' }],
         preferredCountries: Array.isArray(body.preferredCountries) ? body.preferredCountries : ['UAE'],
-        expectedSalaryUsd: Number(body.expectedSalaryUsd) || 700,
+        expectedSalaryUsd: Number(body.expectedSalaryUsd) || 300,
         passportNumber: body.passportNumber || 'PENDING',
+        passportIssueDate: body.passportIssueDate?.trim() || undefined,
+        passportPlaceOfIssue: body.passportPlaceOfIssue?.trim() || undefined,
         passportExpiryDate: body.passportExpiryDate || daysFromNowIso(365),
         visaExpiryDate: null,
         bio: body.bio || '',
@@ -1751,6 +2325,60 @@ async function startServer() {
       doc.approvedForPartnerView = Boolean(req.body.approvedForPartnerView);
       const { storageKind: _k, storageRef: _r, ...publicDoc } = doc;
       res.json(publicDoc);
+    },
+  );
+
+  app.post(
+    '/api/documents/:id/parse-cv',
+    requireAuth,
+    requireRole('ADMIN', 'STAFF'),
+    async (req: AuthedRequest, res: Response) => {
+      const doc = DOCUMENTS.find((d) => d.id === req.params.id);
+      if (!doc) {
+        res.status(404).json({ status: 404, code: 'NOT_FOUND', message: 'Document not found' });
+        return;
+      }
+      if (!ALLOWED_CV_MIME_TYPES.has(doc.mimeType)) {
+        res.status(400).json({
+          status: 400,
+          code: 'UNSUPPORTED_CV_FORMAT',
+          message: 'CV extraction supports uploaded PDF, JPG, PNG, or WebP files.',
+        });
+        return;
+      }
+      if (doc.storageKind !== 'UPLOADED_FILE') {
+        res.status(400).json({
+          status: 400,
+          code: 'NOT_EXTRACTABLE',
+          message: 'Only uploaded PDF or image CV files can be scanned for auto-fill.',
+        });
+        return;
+      }
+
+      const safeFile = path.basename(doc.storageRef);
+      const resolvedPath = path.resolve(UPLOAD_DIR, safeFile);
+      if (!resolvedPath.startsWith(UPLOAD_DIR + path.sep) || !fs.existsSync(resolvedPath)) {
+        res.status(404).json({ status: 404, code: 'FILE_MISSING', message: 'Stored CV file not found' });
+        return;
+      }
+
+      try {
+        const buffer = fs.readFileSync(resolvedPath);
+        const extracted = await extractApplicantFromCv({
+          fileName: doc.fileName,
+          mimeType: doc.mimeType,
+          dataBase64: buffer.toString('base64'),
+        });
+        res.json(extracted);
+      } catch (err: unknown) {
+        const e = err as Error & { status?: number; code?: string };
+        const status = e.status || 500;
+        res.status(status).json({
+          status,
+          code: e.code || 'CV_EXTRACTION_FAILED',
+          message: e.message || 'Could not extract structured fields from stored CV.',
+        });
+      }
     },
   );
 

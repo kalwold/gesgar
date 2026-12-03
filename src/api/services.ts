@@ -12,6 +12,7 @@ import type {
   DocumentType,
   LoginRequest,
   PagedResponse,
+  ParsedCvData,
   PartnerAgency,
   PartnerAgencyStatus,
   PartnerCandidateFilterParams,
@@ -74,24 +75,67 @@ export const applicantsApi = {
     return data;
   },
   create: async (payload: {
+    referenceCode?: string;
     fullName: string;
     age: number;
     gender: 'MALE' | 'FEMALE' | 'OTHER';
     nationality: string;
-    email: string;
+    email?: string;
     phone: string;
+    religion?: string;
+    dateOfBirth?: string;
+    placeOfBirth?: string;
+    address?: string;
+    maritalStatus?: string;
+    childrenCount?: number;
+    heightCm?: number;
+    weightKg?: number;
+    contractPeriod?: string;
+    monthlySalaryLabel?: string;
     jobCategory: string;
     jobTitle: string;
     experienceYears: number;
     educationLevel: string;
     skills: string[];
+    languages?: { language: string; proficiency: 'BASIC' | 'CONVERSATIONAL' | 'FLUENT' | 'NATIVE' }[];
     preferredCountries: string[];
     expectedSalaryUsd: number;
     passportNumber: string;
+    passportIssueDate?: string;
+    passportPlaceOfIssue?: string;
     passportExpiryDate: string;
     bio: string;
   }): Promise<Applicant> => {
     const { data } = await apiClient.post<Applicant>('/api/applicants', payload);
+    return data;
+  },
+  parseCv: async (payload: {
+    fileName: string;
+    mimeType: string;
+    dataBase64: string;
+  }): Promise<ParsedCvData> => {
+    const { data } = await apiClient.post<ParsedCvData>('/api/applicants/parse-cv', payload);
+    return data;
+  },
+  parseCvFromFile: async (file: File): Promise<ParsedCvData> => {
+    const arrayBuffer = await file.arrayBuffer();
+    const bytes = new Uint8Array(arrayBuffer);
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    }
+    const dataBase64 = btoa(binary);
+    const mimeType =
+      file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+    return applicantsApi.parseCv({
+      fileName: file.name,
+      mimeType,
+      dataBase64,
+    });
+  },
+  parseStoredDocumentCv: async (documentId: string): Promise<ParsedCvData> => {
+    const { data } = await apiClient.post<ParsedCvData>(`/api/documents/${documentId}/parse-cv`);
     return data;
   },
 };

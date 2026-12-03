@@ -9,7 +9,7 @@ import { useAuth } from '../auth/AuthContext';
 import type { AuthUser } from '../types';
 
 const loginSchema = z.object({
-  email: z.string().email('Enter a valid work email address'),
+  email: z.string().trim().email('Enter a valid work email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
@@ -42,6 +42,23 @@ const DEMO_ACCOUNTS = [
   },
 ];
 
+function getLoginErrorMessage(err: unknown): string {
+  if (axios.isAxiosError(err)) {
+    if (!err.response) {
+      return 'Unable to reach the authentication server. Please verify the server is running and try again.';
+    }
+    const data = err.response.data as { message?: string } | string | undefined;
+    if (typeof data === 'object' && data !== null && typeof data.message === 'string' && data.message.trim()) {
+      return data.message;
+    }
+    if (err.response.status === 401 || err.response.status === 403) {
+      return 'Invalid credentials or inactive account. Please verify your email and password.';
+    }
+    return `Authentication service returned HTTP ${err.response.status}. Please refresh and try again.`;
+  }
+  return 'Sign-in failed unexpectedly. Please try again.';
+}
+
 export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -71,15 +88,13 @@ export function LoginPage() {
   const onSubmit = async (values: LoginFormValues) => {
     setServerError(null);
     try {
-      const user = await login(values);
+      const user = await login({
+        email: values.email.trim(),
+        password: values.password,
+      });
       routeAfterLogin(user);
     } catch (err) {
-      const msg = axios.isAxiosError(err)
-        ? (err.response?.data as { message?: string } | undefined)?.message
-        : undefined;
-      setServerError(
-        msg || 'Invalid credentials or inactive account. Please verify your email and password.',
-      );
+      setServerError(getLoginErrorMessage(err));
     }
   };
 
@@ -91,10 +106,7 @@ export function LoginPage() {
       const user = await login({ email, password });
       routeAfterLogin(user);
     } catch (err) {
-      const msg = axios.isAxiosError(err)
-        ? (err.response?.data as { message?: string } | undefined)?.message
-        : undefined;
-      setServerError(msg || 'Unable to sign in with the selected workspace account.');
+      setServerError(getLoginErrorMessage(err));
     }
   };
 
@@ -197,7 +209,10 @@ export function LoginPage() {
 
           {/* Role quick access for evaluation */}
           <div className="mt-7 pt-6 border-t border-slate-200">
-            <p className="text-xs font-medium text-slate-600 mb-3">Quick Role Access</p>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <p className="text-xs font-medium text-slate-600">Quick Role Access (click to sign in)</p>
+              <span className="text-[11px] text-slate-500 font-mono">Pass: Password123!</span>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {DEMO_ACCOUNTS.map((acc) => (
                 <button
@@ -208,6 +223,7 @@ export function LoginPage() {
                   className="text-left p-2.5 rounded-md border border-slate-200 hover:border-sky-600 hover:bg-sky-50/40 transition-colors"
                 >
                   <p className="text-xs font-semibold text-slate-900">{acc.label}</p>
+                  <p className="text-[11px] font-mono text-sky-800 mt-0.5 truncate">{acc.email}</p>
                   <p className="text-[11px] text-slate-500 mt-0.5 truncate">{acc.roleDetail}</p>
                 </button>
               ))}

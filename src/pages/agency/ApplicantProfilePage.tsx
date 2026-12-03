@@ -20,7 +20,7 @@ import { PresignedMediaModal } from '../../components/PresignedMediaModal';
 import { ExpiryAlertInline, PlacementStatusTag } from '../../components/StatusIndicator';
 import { useToast } from '../../components/ToastContext';
 import { evaluateExpiry, formatDateTime } from '../../utils/dateUtils';
-import type { ApplicantDocument, PlacementStatus } from '../../types';
+import type { ApplicantDocument, ParsedCvData, PlacementStatus } from '../../types';
 
 const STAGE_ORDER: PlacementStatus[] = [
   'REGISTERED',
@@ -32,17 +32,35 @@ const STAGE_ORDER: PlacementStatus[] = [
   'DEPLOYED',
 ];
 
+const optionalNumberEdit = z.preprocess(
+  (val) => (val === '' || val === null || val === undefined ? undefined : Number(val)),
+  z.number().min(0).optional(),
+);
+
 const profileEditSchema = z.object({
+  referenceCode: z.string().optional(),
   jobTitle: z.string().min(2),
   jobCategory: z.string().min(2),
   experienceYears: z.coerce.number().min(0).max(45),
-  expectedSalaryUsd: z.coerce.number().min(300),
+  expectedSalaryUsd: z.coerce.number().min(200),
   passportNumber: z.string().min(4),
+  passportIssueDate: z.string().optional(),
+  passportPlaceOfIssue: z.string().optional(),
   passportExpiryDate: z.string().min(8),
   visaExpiryDate: z.string().optional(),
   educationLevel: z.string().min(2),
   preferredCountriesText: z.string().min(2),
   skillsText: z.string().min(2),
+  religion: z.string().optional(),
+  dateOfBirth: z.string().optional(),
+  placeOfBirth: z.string().optional(),
+  address: z.string().optional(),
+  maritalStatus: z.string().optional(),
+  childrenCount: optionalNumberEdit,
+  heightCm: optionalNumberEdit,
+  weightKg: optionalNumberEdit,
+  contractPeriod: z.string().optional(),
+  monthlySalaryLabel: z.string().optional(),
   bio: z.string().min(10),
 });
 
@@ -93,11 +111,14 @@ export function ApplicantProfilePage() {
   const updateProfileMutation = useMutation({
     mutationFn: (values: ProfileEditValues) =>
       applicantsApi.updateProfile(id!, {
+        referenceCode: values.referenceCode?.trim() || applicant?.referenceCode,
         jobTitle: values.jobTitle,
         jobCategory: values.jobCategory,
         experienceYears: values.experienceYears,
         expectedSalaryUsd: values.expectedSalaryUsd,
         passportNumber: values.passportNumber,
+        passportIssueDate: values.passportIssueDate?.trim() || undefined,
+        passportPlaceOfIssue: values.passportPlaceOfIssue?.trim() || undefined,
         passportExpiryDate: values.passportExpiryDate,
         visaExpiryDate: values.visaExpiryDate || null,
         educationLevel: values.educationLevel,
@@ -109,17 +130,76 @@ export function ApplicantProfilePage() {
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean),
+        religion: values.religion?.trim() || undefined,
+        dateOfBirth: values.dateOfBirth?.trim() || undefined,
+        placeOfBirth: values.placeOfBirth?.trim() || undefined,
+        address: values.address?.trim() || undefined,
+        maritalStatus: values.maritalStatus?.trim() || undefined,
+        childrenCount: values.childrenCount,
+        heightCm: values.heightCm,
+        weightKg: values.weightKg,
+        contractPeriod: values.contractPeriod?.trim() || undefined,
+        monthlySalaryLabel: values.monthlySalaryLabel?.trim() || undefined,
         bio: values.bio,
       }),
     onSuccess: () => {
       pushToast({ variant: 'success', title: 'Applicant profile saved' });
       setIsEditing(false);
       void queryClient.invalidateQueries({ queryKey: ['applicant', id] });
+      void queryClient.invalidateQueries({ queryKey: ['applicants'] });
     },
     onError: () => {
       pushToast({ variant: 'error', title: 'Could not save profile edits' });
     },
   });
+
+  const handleCvExtracted = async (parsed: ParsedCvData) => {
+    if (!id || !applicant) return;
+    await applicantsApi.updateProfile(id, {
+      referenceCode: parsed.referenceCode?.trim() || applicant.referenceCode,
+      fullName: parsed.fullName?.trim() || applicant.fullName,
+      age: parsed.age ?? applicant.age,
+      gender: parsed.gender || applicant.gender,
+      nationality: parsed.nationality?.trim() || applicant.nationality,
+      phone: parsed.phone?.trim() || applicant.phone,
+      email: parsed.email?.trim() || applicant.email,
+      religion: parsed.religion?.trim() || applicant.religion,
+      dateOfBirth: parsed.dateOfBirth?.trim() || applicant.dateOfBirth,
+      placeOfBirth: parsed.placeOfBirth?.trim() || applicant.placeOfBirth,
+      address: parsed.address?.trim() || applicant.address,
+      maritalStatus: parsed.maritalStatus?.trim() || applicant.maritalStatus,
+      childrenCount: parsed.childrenCount ?? applicant.childrenCount,
+      heightCm: parsed.heightCm ?? applicant.heightCm,
+      weightKg: parsed.weightKg ?? applicant.weightKg,
+      contractPeriod: parsed.contractPeriod?.trim() || applicant.contractPeriod,
+      monthlySalaryLabel: parsed.monthlySalaryLabel?.trim() || applicant.monthlySalaryLabel,
+      jobCategory: parsed.jobCategory || applicant.jobCategory,
+      jobTitle: parsed.jobTitle || applicant.jobTitle,
+      experienceYears: parsed.experienceYears ?? applicant.experienceYears,
+      educationLevel: parsed.educationLevel || applicant.educationLevel,
+      skills: parsed.skills?.length ? parsed.skills : applicant.skills,
+      languages: parsed.languages?.length ? parsed.languages : applicant.languages,
+      preferredCountries: parsed.preferredCountries?.length
+        ? parsed.preferredCountries
+        : applicant.preferredCountries,
+      expectedSalaryUsd: Math.max(200, parsed.expectedSalaryUsd || applicant.expectedSalaryUsd),
+      passportNumber: parsed.passportNumber?.trim() || applicant.passportNumber,
+      passportIssueDate: parsed.passportIssueDate?.trim() || applicant.passportIssueDate,
+      passportPlaceOfIssue: parsed.passportPlaceOfIssue?.trim() || applicant.passportPlaceOfIssue,
+      passportExpiryDate: parsed.passportExpiryDate
+        ? parsed.passportExpiryDate.slice(0, 10)
+        : applicant.passportExpiryDate,
+      bio: parsed.bio?.trim() || applicant.bio,
+    });
+    pushToast({
+      variant: 'success',
+      title: 'Profile auto-filled from CV',
+      description: `Updated dossier fields for ${parsed.fullName || applicant.fullName}.`,
+    });
+    void queryClient.invalidateQueries({ queryKey: ['applicant', id] });
+    void queryClient.invalidateQueries({ queryKey: ['applicants'] });
+    void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+  };
 
   if (isLoading) {
     return (
@@ -163,16 +243,29 @@ export function ApplicantProfilePage() {
 
   const startEditing = () => {
     reset({
+      referenceCode: applicant.referenceCode,
       jobTitle: applicant.jobTitle,
       jobCategory: applicant.jobCategory,
       experienceYears: applicant.experienceYears,
       expectedSalaryUsd: applicant.expectedSalaryUsd,
       passportNumber: applicant.passportNumber,
+      passportIssueDate: applicant.passportIssueDate ? applicant.passportIssueDate.slice(0, 10) : '',
+      passportPlaceOfIssue: applicant.passportPlaceOfIssue || '',
       passportExpiryDate: applicant.passportExpiryDate.slice(0, 10),
       visaExpiryDate: applicant.visaExpiryDate ? applicant.visaExpiryDate.slice(0, 10) : '',
       educationLevel: applicant.educationLevel,
       preferredCountriesText: applicant.preferredCountries.join(', '),
       skillsText: applicant.skills.join(', '),
+      religion: applicant.religion || '',
+      dateOfBirth: applicant.dateOfBirth ? applicant.dateOfBirth.slice(0, 10) : '',
+      placeOfBirth: applicant.placeOfBirth || '',
+      address: applicant.address || '',
+      maritalStatus: applicant.maritalStatus || '',
+      childrenCount: applicant.childrenCount,
+      heightCm: applicant.heightCm,
+      weightKg: applicant.weightKg,
+      contractPeriod: applicant.contractPeriod || '',
+      monthlySalaryLabel: applicant.monthlySalaryLabel || '',
       bio: applicant.bio,
     });
     setIsEditing(true);
@@ -324,6 +417,7 @@ export function ApplicantProfilePage() {
           applicantId={applicant.id}
           documents={applicant.documents ?? []}
           onPreviewDocument={(doc) => setPreviewDoc(doc)}
+          onCvExtracted={handleCvExtracted}
         />
       )}
 
@@ -450,6 +544,123 @@ export function ApplicantProfilePage() {
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
                   />
                 </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Reference Code
+                  </label>
+                  <input
+                    {...register('referenceCode')}
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md font-mono"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Passport Issue Date
+                    </label>
+                    <input
+                      type="date"
+                      {...register('passportIssueDate')}
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Place of Issue
+                    </label>
+                    <input
+                      {...register('passportPlaceOfIssue')}
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Religion</label>
+                    <input
+                      {...register('religion')}
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Marital Status
+                    </label>
+                    <input
+                      {...register('maritalStatus')}
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Date of Birth
+                    </label>
+                    <input
+                      type="date"
+                      {...register('dateOfBirth')}
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Place of Birth
+                    </label>
+                    <input
+                      {...register('placeOfBirth')}
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Children</label>
+                    <input
+                      type="number"
+                      {...register('childrenCount')}
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Height (cm)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      {...register('heightCm')}
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Weight (kg)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      {...register('weightKg')}
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md font-mono"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Contract Period
+                    </label>
+                    <input
+                      {...register('contractPeriod')}
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Address / Region
+                    </label>
+                    <input
+                      {...register('address')}
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
+                    />
+                  </div>
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -555,16 +766,81 @@ export function ApplicantProfilePage() {
                   </div>
                   <div className="px-4 py-3 flex justify-between gap-4">
                     <dt className="text-slate-500">Expected Salary</dt>
-                    <dd className="font-mono tabular-nums font-medium text-slate-900">
+                    <dd className="font-mono tabular-nums font-medium text-slate-900 text-right">
                       ${applicant.expectedSalaryUsd.toLocaleString()}/mo
+                      {applicant.monthlySalaryLabel ? ` (${applicant.monthlySalaryLabel})` : ''}
                     </dd>
                   </div>
+                  {applicant.contractPeriod && (
+                    <div className="px-4 py-3 flex justify-between gap-4">
+                      <dt className="text-slate-500">Contract Period</dt>
+                      <dd className="text-slate-900 text-right">{applicant.contractPeriod}</dd>
+                    </div>
+                  )}
                   <div className="px-4 py-3 flex justify-between gap-4">
                     <dt className="text-slate-500">Target Countries</dt>
                     <dd className="text-slate-900 text-right">
                       {applicant.preferredCountries.join(', ')}
                     </dd>
                   </div>
+                  {(applicant.passportIssueDate || applicant.passportPlaceOfIssue) && (
+                    <div className="px-4 py-3 flex justify-between gap-4">
+                      <dt className="text-slate-500">Passport Issued</dt>
+                      <dd className="text-slate-900 text-right font-mono tabular-nums">
+                        {[applicant.passportIssueDate, applicant.passportPlaceOfIssue]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </dd>
+                    </div>
+                  )}
+                  {(applicant.dateOfBirth || applicant.placeOfBirth) && (
+                    <div className="px-4 py-3 flex justify-between gap-4">
+                      <dt className="text-slate-500">Birth Details</dt>
+                      <dd className="text-slate-900 text-right">
+                        {[applicant.dateOfBirth, applicant.placeOfBirth].filter(Boolean).join(' · ')}
+                      </dd>
+                    </div>
+                  )}
+                  {applicant.address && (
+                    <div className="px-4 py-3 flex justify-between gap-4">
+                      <dt className="text-slate-500">Address / Region</dt>
+                      <dd className="text-slate-900 text-right">{applicant.address}</dd>
+                    </div>
+                  )}
+                  {applicant.religion && (
+                    <div className="px-4 py-3 flex justify-between gap-4">
+                      <dt className="text-slate-500">Religion</dt>
+                      <dd className="text-slate-900 text-right">{applicant.religion}</dd>
+                    </div>
+                  )}
+                  {(applicant.maritalStatus || typeof applicant.childrenCount === 'number') && (
+                    <div className="px-4 py-3 flex justify-between gap-4">
+                      <dt className="text-slate-500">Marital &amp; Children</dt>
+                      <dd className="text-slate-900 text-right">
+                        {[
+                          applicant.maritalStatus,
+                          typeof applicant.childrenCount === 'number'
+                            ? `${applicant.childrenCount} child${applicant.childrenCount === 1 ? '' : 'ren'}`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </dd>
+                    </div>
+                  )}
+                  {(applicant.heightCm || applicant.weightKg) && (
+                    <div className="px-4 py-3 flex justify-between gap-4">
+                      <dt className="text-slate-500">Height / Weight</dt>
+                      <dd className="text-slate-900 text-right font-mono tabular-nums">
+                        {[
+                          applicant.heightCm ? `${applicant.heightCm} cm` : null,
+                          applicant.weightKg ? `${applicant.weightKg} kg` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' / ')}
+                      </dd>
+                    </div>
+                  )}
                 </dl>
               </div>
             </div>

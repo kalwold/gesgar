@@ -2,5 +2,5 @@
   "name": "Gesgar— Foreign Employment & Partner Recruitment",
   "description": "Enterprise foreign employment agency management, document verification vault, and exclusive partner recruitment portal.",
   "requestFramePermissions": [],
-  "majorCapabilities": []
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
