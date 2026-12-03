@@ -118,6 +118,7 @@ export interface ApplicantDocument {
   expiryDate?: string | null;
   uploadedAt: string;
   uploadedBy: string;
+  uploadedByUserId?: string;
   verifiedAt?: string | null;
   verifiedBy?: string | null;
 }
@@ -150,7 +151,7 @@ export interface Applicant {
   skills: string[];
   languages: { language: string; proficiency: 'BASIC' | 'CONVERSATIONAL' | 'FLUENT' | 'NATIVE' }[];
   preferredCountries: string[];
-  expectedSalaryUsd: number;
+  monthlySalary: string;
   passportNumber: string;
   passportIssueDate?: string;
   passportPlaceOfIssue?: string;
@@ -165,7 +166,6 @@ export interface Applicant {
   heightCm?: number;
   weightKg?: number;
   contractPeriod?: string;
-  monthlySalaryLabel?: string;
   bio: string;
   placementStatus: PlacementStatus;
   heldByAgencyId?: string | null;
@@ -182,6 +182,12 @@ export interface Applicant {
   hasVideo: boolean;
   documentsVerifiedCount: number;
   documentsTotalCount: number;
+  createdByUserId?: string;
+  createdByName?: string;
+  cvUploadedByUserId?: string;
+  cvUploadedByName?: string;
+  managedByUserId?: string;
+  managedByName?: string;
   createdAt: string;
   updatedAt: string;
   documents?: ApplicantDocument[];
@@ -209,8 +215,7 @@ export interface ParsedCvData {
   experienceYears: number;
   educationLevel: string;
   contractPeriod?: string;
-  monthlySalaryLabel?: string;
-  expectedSalaryUsd: number;
+  monthlySalary?: string;
   passportNumber?: string;
   passportIssueDate?: string;
   passportPlaceOfIssue?: string;
@@ -219,6 +224,9 @@ export interface ParsedCvData {
   languages: { language: string; proficiency: 'BASIC' | 'CONVERSATIONAL' | 'FLUENT' | 'NATIVE' }[];
   preferredCountries: string[];
   bio: string;
+  photoBase64?: string;
+  photoMimeType?: string;
+  photoFileName?: string;
 }
 
 export interface PartnerDemandQuota {
@@ -228,7 +236,7 @@ export interface PartnerDemandQuota {
   targetCountry: string;
   openQuota: number;
   filledCount: number;
-  salaryBandUsd: string;
+  salaryBand: string;
   deadlineDate: string;
 }
 
@@ -329,6 +337,7 @@ export interface ApplicantFilterParams {
   language?: string;
   verificationState?: 'ALL' | 'FULLY_VERIFIED' | 'PENDING_DOCS' | 'HAS_REJECTED';
   expiringOnly?: boolean;
+  managedBy?: string;
   page?: number;
   pageSize?: number;
 }

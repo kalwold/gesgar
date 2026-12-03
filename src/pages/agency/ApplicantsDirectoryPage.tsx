@@ -15,7 +15,8 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { applicantsApi, documentsApi } from '../../api/services';
+import { applicantsApi, documentsApi, usersApi } from '../../api/services';
+import { useAuth } from '../../auth/AuthContext';
 import { ExpiryAlertInline, PlacementStatusTag } from '../../components/StatusIndicator';
 import { TableRowSkeleton } from '../../components/Skeletons';
 import { useToast } from '../../components/ToastContext';
@@ -57,14 +58,13 @@ const createApplicantSchema = z.object({
   heightCm: optionalNumberField,
   weightKg: optionalNumberField,
   contractPeriod: z.string().optional(),
-  monthlySalaryLabel: z.string().optional(),
+  monthlySalary: z.string().min(1, 'Monthly salary is required'),
   jobCategory: z.string().min(2, 'Job category is required'),
   jobTitle: z.string().min(2, 'Job title is required'),
   experienceYears: z.coerce.number().min(0).max(45),
   educationLevel: z.string().min(2, 'Education level required'),
   skillsText: z.string().min(2, 'Enter comma-separated skills'),
   countriesText: z.string().min(2, 'Enter comma-separated target countries'),
-  expectedSalaryUsd: z.coerce.number().min(200, 'Minimum salary is $200'),
   passportNumber: z.string().min(5, 'Passport number required'),
   passportIssueDate: z.string().optional(),
   passportPlaceOfIssue: z.string().optional(),
@@ -76,6 +76,8 @@ type CreateApplicantValues = z.infer<typeof createApplicantSchema>;
 
 export function ApplicantsDirectoryPage() {
   const [searchParams] = useSearchParams();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'ADMIN';
   const { pushToast } = useToast();
   const queryClient = useQueryClient();
   const cvInputRef = useRef<HTMLInputElement | null>(null);
@@ -89,21 +91,43 @@ export function ApplicantsDirectoryPage() {
     'ALL' | 'FULLY_VERIFIED' | 'PENDING_DOCS' | 'HAS_REJECTED'
   >('ALL');
   const [expiringOnly, setExpiringOnly] = useState(searchParams.get('expiring') === 'true');
+  const [managedBy, setManagedBy] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const [isParsingCv, setIsParsingCv] = useState(false);
   const [isDraggingCv, setIsDraggingCv] = useState(false);
   const [cvParseError, setCvParseError] = useState<string | null>(null);
   const [pendingCvFile, setPendingCvFile] = useState<File | null>(null);
+  const [pendingPhotoFile, setPendingPhotoFile] = useState<File | null>(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [parsedSummary, setParsedSummary] = useState<string | null>(null);
   const [extractedLanguages, setExtractedLanguages] = useState<
     ParsedCvData['languages'] | undefined
   >(undefined);
 
+  const { data: internalUsers } = useQuery({
+    queryKey: ['users', 'cv-managers'],
+    queryFn: () => usersApi.list(),
+    enabled: isAdmin,
+  });
+
+  const cvManagerOptions = (internalUsers ?? []).filter(
+    (u) => u.role === 'ADMIN' || u.role === 'STAFF',
+  );
+
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: [
       'applicants',
-      { search, status, jobCategory, country, language, verificationState, expiringOnly },
+      {
+        search,
+        status,
+        jobCategory,
+        country,
+        language,
+        verificationState,
+        expiringOnly,
+        managedBy: isAdmin ? managedBy : '',
+      },
     ],
     queryFn: () =>
       applicantsApi.list({
@@ -114,6 +138,7 @@ export function ApplicantsDirectoryPage() {
         language: language || undefined,
         verificationState,
         expiringOnly,
+        managedBy: isAdmin && managedBy ? managedBy : undefined,
         page: 1,
         pageSize: 50,
       }),
@@ -132,7 +157,7 @@ export function ApplicantsDirectoryPage() {
       jobCategory: 'Live-In Housemaid',
       educationLevel: 'Secondary Certificate',
       experienceYears: 2,
-      expectedSalaryUsd: 450,
+      monthlySalary: '1,000 SR',
     },
   });
 
@@ -154,7 +179,7 @@ export function ApplicantsDirectoryPage() {
       heightCm: parsed.heightCm,
       weightKg: parsed.weightKg,
       contractPeriod: parsed.contractPeriod || '2 Years',
-      monthlySalaryLabel: parsed.monthlySalaryLabel || '',
+      monthlySalary: parsed.monthlySalary?.trim() || 'Negotiable',
       jobCategory: parsed.jobCategory || 'Live-In Housemaid',
       jobTitle: parsed.jobTitle || 'Live-In Housemaid',
       experienceYears: parsed.experienceYears ?? 0,
@@ -165,7 +190,6 @@ export function ApplicantsDirectoryPage() {
         parsed.preferredCountries && parsed.preferredCountries.length > 0
           ? parsed.preferredCountries.join(', ')
           : 'Saudi Arabia, UAE',
-      expectedSalaryUsd: Math.max(200, Number(parsed.expectedSalaryUsd) || 270),
       passportNumber: parsed.passportNumber || '',
       passportIssueDate: parsed.passportIssueDate || '',
       passportPlaceOfIssue: parsed.passportPlaceOfIssue || '',
@@ -177,8 +201,39 @@ export function ApplicantsDirectoryPage() {
       parsed.languages && parsed.languages.length > 0 ? parsed.languages : undefined,
     );
     setPendingCvFile(file);
+
+    if (photoPreviewUrl) {
+      URL.revokeObjectURL(photoPreviewUrl);
+    }
+
+    let photoExtracted = false;
+    if (parsed.photoBase64) {
+      try {
+        const binary = atob(parsed.photoBase64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        const mime = parsed.photoMimeType || 'image/png';
+        const photoFile = new File(
+          [bytes],
+          parsed.photoFileName || `${parsed.referenceCode || 'candidate'}_photo.png`,
+          { type: mime },
+        );
+        setPendingPhotoFile(photoFile);
+        setPhotoPreviewUrl(URL.createObjectURL(photoFile));
+        photoExtracted = true;
+      } catch {
+        setPendingPhotoFile(null);
+        setPhotoPreviewUrl(null);
+      }
+    } else {
+      setPendingPhotoFile(null);
+      setPhotoPreviewUrl(null);
+    }
+
     setParsedSummary(
-      `Extracted ${parsed.fullName}${parsed.referenceCode ? ` (Ref ${parsed.referenceCode})` : ''} from ${file.name}. Review fields below and click Register Applicant.`,
+      `Extracted ${parsed.fullName}${parsed.referenceCode ? ` (Ref ${parsed.referenceCode})` : ''}${photoExtracted ? ' + portrait photo' : ''} from ${file.name}. Review fields below and click Register Applicant.`,
     );
   };
 
@@ -264,21 +319,25 @@ export function ApplicantsDirectoryPage() {
       heightCm: undefined,
       weightKg: undefined,
       contractPeriod: '',
-      monthlySalaryLabel: '',
+      monthlySalary: '1,000 SR',
       jobCategory: 'Live-In Housemaid',
       jobTitle: '',
       experienceYears: 2,
       educationLevel: 'Secondary Certificate',
       skillsText: '',
       countriesText: '',
-      expectedSalaryUsd: 450,
       passportNumber: '',
       passportIssueDate: '',
       passportPlaceOfIssue: '',
       passportExpiryDate: '',
       bio: '',
     });
+    if (photoPreviewUrl) {
+      URL.revokeObjectURL(photoPreviewUrl);
+    }
     setPendingCvFile(null);
+    setPendingPhotoFile(null);
+    setPhotoPreviewUrl(null);
     setParsedSummary(null);
     setCvParseError(null);
     setExtractedLanguages(undefined);
@@ -313,7 +372,7 @@ export function ApplicantsDirectoryPage() {
         heightCm: values.heightCm,
         weightKg: values.weightKg,
         contractPeriod: values.contractPeriod?.trim() || undefined,
-        monthlySalaryLabel: values.monthlySalaryLabel?.trim() || undefined,
+        monthlySalary: values.monthlySalary.trim(),
         jobCategory: values.jobCategory,
         jobTitle: values.jobTitle,
         experienceYears: values.experienceYears,
@@ -327,7 +386,6 @@ export function ApplicantsDirectoryPage() {
           .split(',')
           .map((c) => c.trim())
           .filter(Boolean),
-        expectedSalaryUsd: values.expectedSalaryUsd,
         passportNumber: values.passportNumber,
         passportIssueDate: values.passportIssueDate?.trim() || undefined,
         passportPlaceOfIssue: values.passportPlaceOfIssue?.trim() || undefined,
@@ -351,14 +409,33 @@ export function ApplicantsDirectoryPage() {
         }
       }
 
-      return { created, cvAttached };
+      let photoAttached = false;
+      if (pendingPhotoFile) {
+        try {
+          await documentsApi.uploadDocumentFlow({
+            applicantId: created.id,
+            documentType: 'PROFILE_PHOTO',
+            file: pendingPhotoFile,
+            approvedForPartnerView: true,
+            onProgress: () => undefined,
+          });
+          photoAttached = true;
+        } catch {
+          photoAttached = false;
+        }
+      }
+
+      return { created, cvAttached, photoAttached };
     },
-    onSuccess: ({ created, cvAttached }) => {
+    onSuccess: ({ created, cvAttached, photoAttached }) => {
+      const attachments = [cvAttached ? 'CV' : null, photoAttached ? 'Profile Photo' : null]
+        .filter(Boolean)
+        .join(' & ');
       pushToast({
         variant: 'success',
         title: 'Applicant registered',
-        description: cvAttached
-          ? `${created.fullName} (${created.referenceCode}) added and CV attached to vault.`
+        description: attachments
+          ? `${created.fullName} (${created.referenceCode}) added and ${attachments} attached to vault.`
           : `${created.fullName} (${created.referenceCode}) added to registry.`,
       });
       void queryClient.invalidateQueries({ queryKey: ['applicants'] });
@@ -383,6 +460,7 @@ export function ApplicantsDirectoryPage() {
     setLanguage('');
     setVerificationState('ALL');
     setExpiringOnly(false);
+    setManagedBy('');
   };
 
   return (
@@ -536,6 +614,28 @@ export function ApplicantsDirectoryPage() {
               </select>
             </div>
 
+            {isAdmin && (
+              <div className="flex items-center gap-2">
+                <label htmlFor="cv-manager-filter" className="text-xs text-slate-600">
+                  CV / Managed By:
+                </label>
+                <select
+                  id="cv-manager-filter"
+                  value={managedBy}
+                  onChange={(e) => setManagedBy(e.target.value)}
+                  className="px-2.5 py-1 text-xs border border-slate-300 rounded bg-white focus:outline-none focus:ring-2 focus:ring-sky-600"
+                  aria-label="Filter by user who uploaded and manages CV"
+                >
+                  <option value="">All Staff &amp; Admins</option>
+                  {cvManagerOptions.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.fullName} ({u.role})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
@@ -574,15 +674,16 @@ export function ApplicantsDirectoryPage() {
                 <th className="px-4 py-2.5">Passport Expiry</th>
                 <th className="px-4 py-2.5 text-right">Docs Verified</th>
                 <th className="px-4 py-2.5">Status</th>
+                {isAdmin && <th className="px-4 py-2.5">CV &amp; Manager</th>}
                 <th className="px-4 py-2.5 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 text-sm">
               {isLoading ? (
-                <TableRowSkeleton rows={6} cols={7} />
+                <TableRowSkeleton rows={6} cols={isAdmin ? 8 : 7} />
               ) : isError ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center">
+                  <td colSpan={isAdmin ? 8 : 7} className="px-4 py-10 text-center">
                     <p className="text-sm text-slate-700 mb-2">Failed to load applicants directory.</p>
                     <button
                       type="button"
@@ -595,7 +696,7 @@ export function ApplicantsDirectoryPage() {
                 </tr>
               ) : !data || data.items.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center space-y-2">
+                  <td colSpan={isAdmin ? 8 : 7} className="px-4 py-12 text-center space-y-2">
                     <p className="text-sm font-medium text-slate-800">No applicants match your filters</p>
                     <p className="text-xs text-slate-500">
                       Adjust search criteria or register a new candidate profile.
@@ -627,7 +728,8 @@ export function ApplicantsDirectoryPage() {
                       <p className="text-xs font-medium text-slate-800">{app.jobTitle}</p>
                       <p className="text-xs text-slate-500">
                         {app.jobCategory} ·{' '}
-                        <span className="font-mono tabular-nums">{app.experienceYears} yrs</span>
+                        <span className="font-mono tabular-nums">{app.experienceYears} yrs</span> ·{' '}
+                        <span className="font-mono tabular-nums">{app.monthlySalary}/mo</span>
                       </p>
                     </td>
                     <td className="px-4 py-2.5 text-xs text-slate-600">
@@ -645,6 +747,20 @@ export function ApplicantsDirectoryPage() {
                     <td className="px-4 py-2.5">
                       <PlacementStatusTag status={app.placementStatus} />
                     </td>
+                    {isAdmin && (
+                      <td className="px-4 py-2.5 text-xs">
+                        <p className="font-medium text-slate-800 truncate max-w-[150px]">
+                          {app.cvUploadedByName || app.managedByName || app.createdByName || '—'}
+                        </p>
+                        {app.cvUploadedByName &&
+                          app.managedByName &&
+                          app.cvUploadedByName !== app.managedByName && (
+                            <p className="text-[11px] text-slate-500 truncate max-w-[150px]">
+                              Mgr: {app.managedByName}
+                            </p>
+                          )}
+                      </td>
+                    )}
                     <td className="px-4 py-2.5 text-right whitespace-nowrap">
                       <Link
                         to={`/agency/applicants/${app.id}`}
@@ -758,23 +874,53 @@ export function ApplicantsDirectoryPage() {
                 </div>
 
                 {parsedSummary && (
-                  <div className="flex items-start justify-between gap-3 p-2.5 rounded-md bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
-                    <div className="flex items-start gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
-                      <span>{parsedSummary}</span>
+                  <div className="flex items-start justify-between gap-3 p-3 rounded-md bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+                    <div className="flex items-start gap-3">
+                      {photoPreviewUrl ? (
+                        <img
+                          src={photoPreviewUrl}
+                          alt="Extracted candidate portrait"
+                          className="w-12 h-12 rounded-md object-cover border border-emerald-300 shrink-0 bg-white"
+                        />
+                      ) : (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                      )}
+                      <div className="space-y-1">
+                        <p>{parsedSummary}</p>
+                        {pendingPhotoFile && (
+                          <p className="text-[11px] text-emerald-800 font-medium">
+                            Portrait photo extracted from CV and queued for the Profile Photo slot.
+                          </p>
+                        )}
+                      </div>
                     </div>
-                    {pendingCvFile && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPendingCvFile(null);
-                          setParsedSummary(null);
-                        }}
-                        className="text-[11px] font-medium text-emerald-800 underline shrink-0"
-                      >
-                        Detach CV
-                      </button>
-                    )}
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      {pendingCvFile && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPendingCvFile(null);
+                            setParsedSummary(null);
+                          }}
+                          className="text-[11px] font-medium text-emerald-800 underline"
+                        >
+                          Detach CV
+                        </button>
+                      )}
+                      {pendingPhotoFile && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
+                            setPendingPhotoFile(null);
+                            setPhotoPreviewUrl(null);
+                          }}
+                          className="text-[11px] font-medium text-emerald-800 underline"
+                        >
+                          Remove Photo
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
 
@@ -904,15 +1050,17 @@ export function ApplicantsDirectoryPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Salary (USD)</label>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Monthly Salary
+                    </label>
                     <input
-                      type="number"
-                      {...register('expectedSalaryUsd')}
+                      {...register('monthlySalary')}
+                      placeholder="1,000 SR"
                       className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md font-mono"
                     />
-                    {errors.expectedSalaryUsd && (
+                    {errors.monthlySalary && (
                       <p className="text-[11px] text-red-600 mt-1">
-                        {errors.expectedSalaryUsd.message}
+                        {errors.monthlySalary.message}
                       </p>
                     )}
                   </div>
@@ -1080,16 +1228,6 @@ export function ApplicantsDirectoryPage() {
                   </div>
                   <div>
                     <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                      Monthly Salary Label
-                    </label>
-                    <input
-                      {...register('monthlySalaryLabel')}
-                      placeholder="1,000 SR"
-                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
                       Passport Issue Date
                     </label>
                     <input
@@ -1124,9 +1262,13 @@ export function ApplicantsDirectoryPage() {
 
               <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-2">
                 <span className="text-[11px] text-slate-500">
-                  {pendingCvFile
-                    ? `CV ready to attach: ${pendingCvFile.name}`
-                    : 'No CV file attached yet'}
+                  {pendingCvFile && pendingPhotoFile
+                    ? `Ready to attach CV (${pendingCvFile.name}) & Profile Photo`
+                    : pendingCvFile
+                      ? `CV ready to attach: ${pendingCvFile.name}`
+                      : pendingPhotoFile
+                        ? `Profile photo ready: ${pendingPhotoFile.name}`
+                        : 'No CV file attached yet'}
                 </span>
                 <div className="flex items-center gap-2">
                   <button

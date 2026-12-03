@@ -2,6 +2,7 @@ import 'dotenv/config';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import zlib from 'zlib';
 import express, { NextFunction, Request, Response } from 'express';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, Type } from '@google/genai';
@@ -194,26 +195,6 @@ function mapCvLanguageProficiency(
   return 'BASIC';
 }
 
-function parseSalaryUsdFromLabel(raw?: string): number {
-  if (!raw) return 300;
-  const cleaned = raw.replace(/,/g, '');
-  const numMatch = /(\d+(?:\.\d+)?)/.exec(cleaned);
-  if (!numMatch) return 300;
-  const amount = Number(numMatch[1]);
-  if (!Number.isFinite(amount) || amount <= 0) return 300;
-  const upper = raw.toUpperCase();
-  if (upper.includes('SR') || upper.includes('SAR')) {
-    return Math.max(200, Math.round(amount * 0.27));
-  }
-  if (upper.includes('AED') || upper.includes('QAR')) {
-    return Math.max(200, Math.round(amount * 0.272));
-  }
-  if (upper.includes('KWD')) {
-    return Math.max(200, Math.round(amount * 3.25));
-  }
-  return Math.max(200, Math.round(amount));
-}
-
 function mapCvJobCategory(postApplied?: string, skills: string[] = []): string {
   const upper = String(postApplied || '').toUpperCase();
   if (upper.includes('ELDER')) return 'Housekeeper & Elderly Care';
@@ -230,6 +211,200 @@ function mapCvJobCategory(postApplied?: string, skills: string[] = []): string {
     return 'Housekeeper & Childcare';
   }
   return 'Live-In Housemaid';
+}
+
+const PNG_CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) {
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function pngCrc32(buf: Buffer): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    c = PNG_CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function makePngChunk(type: string, data: Buffer): Buffer {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const typeBuf = Buffer.from(type, 'ascii');
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(pngCrc32(Buffer.concat([typeBuf, data])), 0);
+  return Buffer.concat([len, typeBuf, data, crc]);
+}
+
+function encodePdfImageToPng(
+  width: number,
+  height: number,
+  kind: number,
+  raw: Uint8Array | Uint8ClampedArray,
+): Buffer | null {
+  const expectedRgb = width * height * 3;
+  const expectedRgba = width * height * 4;
+  const expectedGray = width * height;
+
+  let channels = 0;
+  let colorType = 2;
+  if (kind === 3 && raw.length >= expectedRgba) {
+    channels = 4;
+    colorType = 6;
+  } else if (kind === 2 && raw.length >= expectedRgb) {
+    channels = 3;
+    colorType = 2;
+  } else if (raw.length >= expectedGray && kind !== 1) {
+    channels = 1;
+    colorType = 0;
+  } else {
+    return null;
+  }
+
+  const stride = width * channels;
+  const scanlines = Buffer.alloc((stride + 1) * height);
+  for (let y = 0; y < height; y++) {
+    const destRow = y * (stride + 1);
+    scanlines[destRow] = 0;
+    const srcStart = y * stride;
+    Buffer.from(raw.buffer, raw.byteOffset + srcStart, stride).copy(scanlines, destRow + 1);
+  }
+
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = colorType;
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+
+  const compressed = zlib.deflateSync(scanlines);
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    makePngChunk('IHDR', ihdr),
+    makePngChunk('IDAT', compressed),
+    makePngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+async function extractPortraitPhotoFromPdf(
+  pdfBuffer: Buffer,
+  fileName: string,
+): Promise<{ photoBase64: string; photoMimeType: string; photoFileName: string } | null> {
+  try {
+    const loadingTask = pdfjsLib.getDocument({
+      data: new Uint8Array(pdfBuffer),
+      useSystemFonts: true,
+      disableFontFace: true,
+    });
+    const doc = await loadingTask.promise;
+
+    interface PdfPhotoCandidate {
+      width: number;
+      height: number;
+      kind: number;
+      data: Uint8Array | Uint8ClampedArray;
+      score: number;
+    }
+
+    const candidates: PdfPhotoCandidate[] = [];
+    const maxPages = Math.min(doc.numPages, 2);
+
+    for (let p = 1; p <= maxPages; p++) {
+      const page = await doc.getPage(p);
+      const opList = await page.getOperatorList();
+      const seen = new Set<string>();
+
+      for (let i = 0; i < opList.fnArray.length; i++) {
+        const fn = opList.fnArray[i];
+        if (
+          fn !== pdfjsLib.OPS.paintImageXObject &&
+          fn !== pdfjsLib.OPS.paintInlineImageXObject
+        ) {
+          continue;
+        }
+        const arg = opList.argsArray[i]?.[0];
+        let imgObj: {
+          width?: number;
+          height?: number;
+          kind?: number;
+          data?: Uint8Array | Uint8ClampedArray;
+        } | null = null;
+
+        if (typeof arg === 'string') {
+          if (seen.has(arg)) continue;
+          seen.add(arg);
+          imgObj = await new Promise((resolve) => {
+            const timer = setTimeout(() => resolve(null), 1500);
+            try {
+              page.objs.get(arg, (resolved: unknown) => {
+                clearTimeout(timer);
+                resolve((resolved as typeof imgObj) || null);
+              });
+            } catch {
+              clearTimeout(timer);
+              resolve(null);
+            }
+          });
+        } else if (arg && typeof arg === 'object') {
+          imgObj = arg as typeof imgObj;
+        }
+
+        if (!imgObj || !imgObj.data || !imgObj.width || !imgObj.height) continue;
+        if (imgObj.width < 80 || imgObj.height < 80) continue;
+
+        const aspect = imgObj.width / imgObj.height;
+        // Skip wide header/footer banners or logos (e.g. Gesgar 1000x273 logo)
+        if (aspect > 1.55 || aspect < 0.35) continue;
+
+        // Prefer passport/headshot ratio (~0.75 to ~1.15) over tall full-body cutouts (~0.63)
+        const headshotDistance = Math.abs(aspect - 0.95);
+        const headshotBonus = aspect >= 0.72 && aspect <= 1.35 ? 0 : 1.0;
+        const score = headshotDistance + headshotBonus;
+
+        candidates.push({
+          width: imgObj.width,
+          height: imgObj.height,
+          kind: imgObj.kind ?? 2,
+          data: imgObj.data,
+          score,
+        });
+      }
+    }
+
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => a.score - b.score);
+
+    for (const candidate of candidates) {
+      const pngBuffer = encodePdfImageToPng(
+        candidate.width,
+        candidate.height,
+        candidate.kind,
+        candidate.data,
+      );
+      if (pngBuffer) {
+        const stem = path
+          .basename(fileName, path.extname(fileName))
+          .replace(/[^a-zA-Z0-9_-]/g, '_');
+        return {
+          photoBase64: pngBuffer.toString('base64'),
+          photoMimeType: 'image/png',
+          photoFileName: `${stem}_photo.png`,
+        };
+      }
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 async function extractApplicantFromPdfText(
@@ -336,7 +511,7 @@ async function extractApplicantFromPdfText(
 
     const referenceCode = findRightValueForLabel(/^Reference No\.?$/i, 140, 380);
     const postApplied = findRightValueForLabel(/^Post Applied For/i, 140, 380) || 'HOUSE MAID';
-    const monthlySalaryLabel = findRightValueForLabel(/^Monthly Salary/i, 140, 380);
+    const monthlySalary = findRightValueForLabel(/^Monthly Salary/i, 140, 380);
     const contractPeriod = findRightValueForLabel(/^Contract Period/i, 140, 380);
 
     const phoneWord = allWords.find((w) => w.x < 135 && /^Phone No\.?$/i.test(w.text));
@@ -410,9 +585,8 @@ async function extractApplicantFromPdfText(
       if (expMatch) experienceYears = Number(expMatch[1]);
     }
 
-    const expectedSalaryUsd = parseSalaryUsdFromLabel(monthlySalaryLabel);
     const preferredCountries =
-      monthlySalaryLabel && /SR|SAR/i.test(monthlySalaryLabel)
+      monthlySalary && /SR|SAR/i.test(monthlySalary)
         ? ['Saudi Arabia', 'UAE']
         : ['UAE', 'Saudi Arabia'];
 
@@ -426,7 +600,7 @@ async function extractApplicantFromPdfText(
       ? educationRaw.charAt(0).toUpperCase() + educationRaw.slice(1).toLowerCase()
       : 'Primary';
 
-    const bio = `${nationality} ${postApplied.toLowerCase()} applicant (${educationLevel} education) skilled in ${resolvedSkills.join(', ')}. Ready for a ${contractPeriod || '2 Years'} overseas household placement${monthlySalaryLabel ? ` at ${monthlySalaryLabel}` : ''}.`;
+    const bio = `${nationality} ${postApplied.toLowerCase()} applicant (${educationLevel} education) skilled in ${resolvedSkills.join(', ')}. Ready for a ${contractPeriod || '2 Years'} overseas household placement${monthlySalary ? ` at ${monthlySalary}` : ''}.`;
 
     return {
       referenceCode,
@@ -448,8 +622,7 @@ async function extractApplicantFromPdfText(
       experienceYears,
       educationLevel,
       contractPeriod,
-      monthlySalaryLabel,
-      expectedSalaryUsd,
+      monthlySalary: monthlySalary || 'Negotiable',
       passportNumber,
       passportIssueDate: normalizeCvDateToIso(passportIssueRaw),
       passportPlaceOfIssue,
@@ -480,6 +653,10 @@ async function extractApplicantFromPdfText(
     'Housekeeping',
   ].filter((skill) => new RegExp(skill, 'i').test(fullText));
 
+  const salaryLabelMatch = /(?:Monthly\s*Salary|Salary)\s*[:\-]?\s*([\d,]+\s*(?:SR|SAR|AED|QAR|KWD|OMR|BHD|SGD))/i.exec(
+    fullText,
+  ) || /([\d,]+\s*(?:SR|SAR|AED|QAR|KWD|OMR|BHD|SGD))/i.exec(fullText);
+
   return {
     fullName: nameLine || path.basename(fileName, path.extname(fileName)),
     gender: 'FEMALE',
@@ -494,7 +671,7 @@ async function extractApplicantFromPdfText(
     jobTitle: /house\s*maid|housemaid/i.test(fullText) ? 'House Maid' : 'Housekeeper',
     experienceYears: 0,
     educationLevel: /secondary|high school/i.test(fullText) ? 'Secondary' : 'Primary',
-    expectedSalaryUsd: 300,
+    monthlySalary: salaryLabelMatch?.[1]?.trim() || 'Negotiable',
     passportNumber: passportMatch?.[1],
     skills: knownSkills.length > 0 ? knownSkills : ['Cleaning', 'Housekeeping'],
     languages: [{ language: 'English', proficiency: 'BASIC' }],
@@ -508,15 +685,23 @@ async function extractApplicantFromCv(params: {
   dataBase64: string;
   fileName: string;
 }): Promise<ParsedCvData> {
+  const pdfPhotoPromise =
+    params.mimeType === 'application/pdf'
+      ? extractPortraitPhotoFromPdf(Buffer.from(params.dataBase64, 'base64'), params.fileName)
+      : Promise.resolve(null);
+
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     if (params.mimeType === 'application/pdf') {
-      const pdfParsed = await extractApplicantFromPdfText(
-        Buffer.from(params.dataBase64, 'base64'),
-        params.fileName,
-      );
+      const [pdfParsed, extractedPhoto] = await Promise.all([
+        extractApplicantFromPdfText(Buffer.from(params.dataBase64, 'base64'), params.fileName),
+        pdfPhotoPromise,
+      ]);
       if (pdfParsed) {
-        return pdfParsed;
+        return {
+          ...pdfParsed,
+          ...(extractedPhoto ?? {}),
+        };
       }
     }
     const err = new Error(
@@ -543,72 +728,74 @@ Rules:
 2. For Skills & Experience tables (e.g. Cooking, Cleaning, Washing, Ironing, Baby Sitting, Children Care, Arabic Cooking, Sewing), ONLY include skills marked YES or confirmed. Exclude any marked NO.
 3. Map Post Applied For to one of these jobCategory values: "Live-In Housemaid", "General Housekeeping", "Housekeeper & Childcare", "Housekeeper & Elderly Care", "Villa & Estate Housekeeping". If Baby Sitting / Children Care is YES alongside House Maid, choose "Housekeeper & Childcare" or "Live-In Housemaid".
 4. Map language ratings: POOR -> BASIC, FAIR/GOOD -> CONVERSATIONAL, VERY GOOD/FLUENT -> FLUENT, NATIVE -> NATIVE.
-5. For monthlySalaryLabel keep the exact label (e.g. "1,000 SR"), and for expectedSalaryUsd convert to an approximate monthly USD integer (1 SR = 0.27 USD, so 1,000 SR = 270). If salary is missing, default to 300.
+5. For monthlySalary take the exact monthly salary written on the CV (e.g. "1,000 SR", "1,200 AED", "1,500 SAR") without converting to USD. If salary is missing from the CV, set it to "Negotiable".
 6. If work experience period is blank/empty, set experienceYears to 0.
 7. If target country isn't explicitly named but salary is in SR (Saudi Riyal), include "Saudi Arabia" in preferredCountries (e.g. ["Saudi Arabia", "UAE"]).
 8. Write a concise 2-sentence factual bio summarizing nationality, education, verified skills, and contract readiness.`;
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
-    contents: {
-      parts: [
-        {
-          inlineData: {
-            mimeType: params.mimeType,
-            data: params.dataBase64,
-          },
-        },
-        { text: prompt },
-      ],
-    },
-    config: {
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          referenceCode: { type: Type.STRING },
-          fullName: { type: Type.STRING },
-          age: { type: Type.INTEGER },
-          gender: { type: Type.STRING },
-          nationality: { type: Type.STRING },
-          religion: { type: Type.STRING },
-          dateOfBirth: { type: Type.STRING },
-          placeOfBirth: { type: Type.STRING },
-          address: { type: Type.STRING },
-          maritalStatus: { type: Type.STRING },
-          childrenCount: { type: Type.INTEGER },
-          heightCm: { type: Type.NUMBER },
-          weightKg: { type: Type.NUMBER },
-          phone: { type: Type.STRING },
-          email: { type: Type.STRING },
-          jobCategory: { type: Type.STRING },
-          jobTitle: { type: Type.STRING },
-          experienceYears: { type: Type.INTEGER },
-          educationLevel: { type: Type.STRING },
-          contractPeriod: { type: Type.STRING },
-          monthlySalaryLabel: { type: Type.STRING },
-          expectedSalaryUsd: { type: Type.INTEGER },
-          passportNumber: { type: Type.STRING },
-          passportIssueDate: { type: Type.STRING },
-          passportPlaceOfIssue: { type: Type.STRING },
-          passportExpiryDate: { type: Type.STRING },
-          skills: { type: Type.ARRAY, items: { type: Type.STRING } },
-          languages: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                language: { type: Type.STRING },
-                proficiency: { type: Type.STRING },
-              },
+  const [response, extractedPhoto] = await Promise.all([
+    ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: {
+        parts: [
+          {
+            inlineData: {
+              mimeType: params.mimeType,
+              data: params.dataBase64,
             },
           },
-          preferredCountries: { type: Type.ARRAY, items: { type: Type.STRING } },
-          bio: { type: Type.STRING },
+          { text: prompt },
+        ],
+      },
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            referenceCode: { type: Type.STRING },
+            fullName: { type: Type.STRING },
+            age: { type: Type.INTEGER },
+            gender: { type: Type.STRING },
+            nationality: { type: Type.STRING },
+            religion: { type: Type.STRING },
+            dateOfBirth: { type: Type.STRING },
+            placeOfBirth: { type: Type.STRING },
+            address: { type: Type.STRING },
+            maritalStatus: { type: Type.STRING },
+            childrenCount: { type: Type.INTEGER },
+            heightCm: { type: Type.NUMBER },
+            weightKg: { type: Type.NUMBER },
+            phone: { type: Type.STRING },
+            email: { type: Type.STRING },
+            jobCategory: { type: Type.STRING },
+            jobTitle: { type: Type.STRING },
+            experienceYears: { type: Type.INTEGER },
+            educationLevel: { type: Type.STRING },
+            contractPeriod: { type: Type.STRING },
+            monthlySalary: { type: Type.STRING },
+            passportNumber: { type: Type.STRING },
+            passportIssueDate: { type: Type.STRING },
+            passportPlaceOfIssue: { type: Type.STRING },
+            passportExpiryDate: { type: Type.STRING },
+            skills: { type: Type.ARRAY, items: { type: Type.STRING } },
+            languages: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  language: { type: Type.STRING },
+                  proficiency: { type: Type.STRING },
+                },
+              },
+            },
+            preferredCountries: { type: Type.ARRAY, items: { type: Type.STRING } },
+            bio: { type: Type.STRING },
+          },
         },
       },
-    },
-  });
+    }),
+    pdfPhotoPromise,
+  ]);
 
   const rawText = (response.text ?? '{}').trim();
   const parsed = JSON.parse(rawText) as Partial<ParsedCvData>;
@@ -650,11 +837,7 @@ Rules:
     experienceYears: typeof parsed.experienceYears === 'number' ? parsed.experienceYears : 0,
     educationLevel: parsed.educationLevel || 'Primary',
     contractPeriod: parsed.contractPeriod || undefined,
-    monthlySalaryLabel: parsed.monthlySalaryLabel || undefined,
-    expectedSalaryUsd:
-      typeof parsed.expectedSalaryUsd === 'number' && parsed.expectedSalaryUsd >= 200
-        ? parsed.expectedSalaryUsd
-        : 300,
+    monthlySalary: parsed.monthlySalary || 'Negotiable',
     passportNumber: parsed.passportNumber || undefined,
     passportIssueDate: parsed.passportIssueDate || undefined,
     passportPlaceOfIssue: parsed.passportPlaceOfIssue || undefined,
@@ -668,6 +851,7 @@ Rules:
     bio:
       parsed.bio ||
       `${parsed.nationality || 'International'} domestic worker applicant ready for household placement.`,
+    ...(extractedPhoto ?? {}),
   };
 }
 
@@ -757,7 +941,7 @@ const AGENCIES: PartnerAgency[] = [
         targetCountry: 'UAE',
         openQuota: 35,
         filledCount: 24,
-        salaryBandUsd: '$550 - $800',
+        salaryBand: '2,000 - 2,900 AED',
         deadlineDate: '2027-02-28',
       },
       {
@@ -767,7 +951,7 @@ const AGENCIES: PartnerAgency[] = [
         targetCountry: 'Saudi Arabia',
         openQuota: 20,
         filledCount: 11,
-        salaryBandUsd: '$600 - $900',
+        salaryBand: '1,500 - 2,200 SAR',
         deadlineDate: '2027-03-15',
       },
     ],
@@ -800,7 +984,7 @@ const AGENCIES: PartnerAgency[] = [
         targetCountry: 'Singapore',
         openQuota: 25,
         filledCount: 17,
-        salaryBandUsd: '$650 - $950',
+        salaryBand: '850 - 1,250 SGD',
         deadlineDate: '2027-01-31',
       },
     ],
@@ -925,7 +1109,8 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     verificationStatus: 'VERIFIED',
     approvedForPartnerView: true,
     uploadedAt: '2026-11-12T08:30:00Z',
-    uploadedBy: 'Daniel Okafor',
+    uploadedBy: 'Claire Vance',
+    uploadedByUserId: 'usr-admin-1',
     verifiedAt: '2026-11-12T10:00:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'SEED_IMAGE',
@@ -941,7 +1126,8 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     verificationStatus: 'VERIFIED',
     approvedForPartnerView: true,
     uploadedAt: '2026-11-12T08:35:00Z',
-    uploadedBy: 'Daniel Okafor',
+    uploadedBy: 'Claire Vance',
+    uploadedByUserId: 'usr-admin-1',
     verifiedAt: '2026-11-12T10:05:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'SEED_VIDEO',
@@ -957,7 +1143,8 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     verificationStatus: 'VERIFIED',
     approvedForPartnerView: true,
     uploadedAt: '2026-11-12T08:25:00Z',
-    uploadedBy: 'Daniel Okafor',
+    uploadedBy: 'Claire Vance',
+    uploadedByUserId: 'usr-admin-1',
     verifiedAt: '2026-11-12T10:00:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'GENERATED_CV',
@@ -974,7 +1161,8 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     approvedForPartnerView: true,
     expiryDate: daysFromNowIso(480),
     uploadedAt: '2026-11-12T08:28:00Z',
-    uploadedBy: 'Daniel Okafor',
+    uploadedBy: 'Claire Vance',
+    uploadedByUserId: 'usr-admin-1',
     verifiedAt: '2026-11-12T10:00:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'SEED_IMAGE',
@@ -1109,7 +1297,8 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     verificationStatus: 'VERIFIED',
     approvedForPartnerView: true,
     uploadedAt: '2026-11-16T11:00:00Z',
-    uploadedBy: 'Daniel Okafor',
+    uploadedBy: 'Claire Vance',
+    uploadedByUserId: 'usr-admin-1',
     verifiedAt: '2026-11-16T13:15:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'SEED_IMAGE',
@@ -1125,7 +1314,8 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     verificationStatus: 'VERIFIED',
     approvedForPartnerView: true,
     uploadedAt: '2026-11-16T11:05:00Z',
-    uploadedBy: 'Daniel Okafor',
+    uploadedBy: 'Claire Vance',
+    uploadedByUserId: 'usr-admin-1',
     verifiedAt: '2026-11-16T13:20:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'SEED_VIDEO',
@@ -1141,7 +1331,8 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     verificationStatus: 'VERIFIED',
     approvedForPartnerView: true,
     uploadedAt: '2026-11-16T11:02:00Z',
-    uploadedBy: 'Daniel Okafor',
+    uploadedBy: 'Claire Vance',
+    uploadedByUserId: 'usr-admin-1',
     verifiedAt: '2026-11-16T13:15:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'GENERATED_CV',
@@ -1159,7 +1350,8 @@ const DOCUMENTS: InternalDocumentRecord[] = [
     approvedForPartnerView: false,
     expiryDate: daysFromNowIso(-12),
     uploadedAt: '2026-11-16T11:08:00Z',
-    uploadedBy: 'Daniel Okafor',
+    uploadedBy: 'Claire Vance',
+    uploadedByUserId: 'usr-admin-1',
     verifiedAt: '2026-11-16T13:22:00Z',
     verifiedBy: 'Claire Vance',
     storageKind: 'SEED_IMAGE',
@@ -1251,7 +1443,7 @@ const APPLICANTS: Applicant[] = [
       { language: 'Arabic', proficiency: 'CONVERSATIONAL' },
     ],
     preferredCountries: ['UAE', 'Qatar', 'Singapore'],
-    expectedSalaryUsd: 650,
+    monthlySalary: '2,400 AED',
     passportNumber: 'P9482019A',
     passportExpiryDate: daysFromNowIso(620),
     visaExpiryDate: null,
@@ -1263,6 +1455,12 @@ const APPLICANTS: Applicant[] = [
     hasVideo: true,
     documentsVerifiedCount: 5,
     documentsTotalCount: 5,
+    createdByUserId: 'usr-staff-1',
+    createdByName: 'Daniel Okafor',
+    cvUploadedByUserId: 'usr-staff-1',
+    cvUploadedByName: 'Daniel Okafor',
+    managedByUserId: 'usr-staff-1',
+    managedByName: 'Daniel Okafor',
     createdAt: '2026-11-10T09:00:00Z',
     updatedAt: '2026-11-11T16:15:00Z',
   },
@@ -1285,7 +1483,7 @@ const APPLICANTS: Applicant[] = [
       { language: 'Arabic', proficiency: 'BASIC' },
     ],
     preferredCountries: ['UAE', 'Saudi Arabia', 'Cyprus'],
-    expectedSalaryUsd: 780,
+    monthlySalary: '2,800 AED',
     passportNumber: 'G7834120B',
     passportExpiryDate: daysFromNowIso(480),
     visaExpiryDate: null,
@@ -1297,6 +1495,12 @@ const APPLICANTS: Applicant[] = [
     hasVideo: true,
     documentsVerifiedCount: 4,
     documentsTotalCount: 4,
+    createdByUserId: 'usr-admin-1',
+    createdByName: 'Claire Vance',
+    cvUploadedByUserId: 'usr-admin-1',
+    cvUploadedByName: 'Claire Vance',
+    managedByUserId: 'usr-admin-1',
+    managedByName: 'Claire Vance',
     createdAt: '2026-11-12T08:00:00Z',
     updatedAt: '2026-11-12T10:05:00Z',
   },
@@ -1318,7 +1522,7 @@ const APPLICANTS: Applicant[] = [
       { language: 'English', proficiency: 'FLUENT' },
     ],
     preferredCountries: ['UAE', 'Qatar', 'Singapore'],
-    expectedSalaryUsd: 680,
+    monthlySalary: '2,500 AED',
     passportNumber: 'KE0842194',
     passportExpiryDate: daysFromNowIso(42),
     visaExpiryDate: daysFromNowIso(25),
@@ -1330,6 +1534,12 @@ const APPLICANTS: Applicant[] = [
     hasVideo: true,
     documentsVerifiedCount: 4,
     documentsTotalCount: 4,
+    createdByUserId: 'usr-staff-1',
+    createdByName: 'Daniel Okafor',
+    cvUploadedByUserId: 'usr-staff-1',
+    cvUploadedByName: 'Daniel Okafor',
+    managedByUserId: 'usr-staff-1',
+    managedByName: 'Daniel Okafor',
     createdAt: '2026-11-14T10:00:00Z',
     updatedAt: '2026-11-14T12:05:00Z',
   },
@@ -1352,7 +1562,7 @@ const APPLICANTS: Applicant[] = [
       { language: 'Arabic', proficiency: 'CONVERSATIONAL' },
     ],
     preferredCountries: ['UAE', 'Singapore', 'Cyprus'],
-    expectedSalaryUsd: 740,
+    monthlySalary: '2,700 AED',
     passportNumber: 'SL5521098',
     passportExpiryDate: daysFromNowIso(540),
     visaExpiryDate: null,
@@ -1368,6 +1578,12 @@ const APPLICANTS: Applicant[] = [
     hasVideo: true,
     documentsVerifiedCount: 3,
     documentsTotalCount: 3,
+    createdByUserId: 'usr-staff-1',
+    createdByName: 'Daniel Okafor',
+    cvUploadedByUserId: 'usr-staff-1',
+    cvUploadedByName: 'Daniel Okafor',
+    managedByUserId: 'usr-staff-1',
+    managedByName: 'Daniel Okafor',
     createdAt: '2026-11-15T09:00:00Z',
     updatedAt: '2026-11-29T18:00:00Z',
   },
@@ -1390,7 +1606,7 @@ const APPLICANTS: Applicant[] = [
       { language: 'Arabic', proficiency: 'BASIC' },
     ],
     preferredCountries: ['UAE', 'Saudi Arabia', 'Qatar'],
-    expectedSalaryUsd: 820,
+    monthlySalary: '3,000 AED',
     passportNumber: 'KE7741290',
     passportExpiryDate: daysFromNowIso(-12),
     visaExpiryDate: null,
@@ -1402,6 +1618,12 @@ const APPLICANTS: Applicant[] = [
     hasVideo: true,
     documentsVerifiedCount: 3,
     documentsTotalCount: 4,
+    createdByUserId: 'usr-admin-1',
+    createdByName: 'Claire Vance',
+    cvUploadedByUserId: 'usr-admin-1',
+    cvUploadedByName: 'Claire Vance',
+    managedByUserId: 'usr-admin-1',
+    managedByName: 'Claire Vance',
     createdAt: '2026-11-16T11:00:00Z',
     updatedAt: '2026-11-16T13:22:00Z',
   },
@@ -1424,7 +1646,7 @@ const APPLICANTS: Applicant[] = [
       { language: 'English', proficiency: 'CONVERSATIONAL' },
     ],
     preferredCountries: ['Saudi Arabia', 'UAE', 'Kuwait'],
-    expectedSalaryUsd: 620,
+    monthlySalary: '2,200 SAR',
     passportNumber: 'ID4490123',
     passportExpiryDate: daysFromNowIso(18),
     visaExpiryDate: null,
@@ -1439,6 +1661,12 @@ const APPLICANTS: Applicant[] = [
     hasVideo: false,
     documentsVerifiedCount: 1,
     documentsTotalCount: 1,
+    createdByUserId: 'usr-staff-1',
+    createdByName: 'Daniel Okafor',
+    cvUploadedByUserId: 'usr-staff-1',
+    cvUploadedByName: 'Daniel Okafor',
+    managedByUserId: 'usr-staff-1',
+    managedByName: 'Daniel Okafor',
     createdAt: '2026-11-05T09:00:00Z',
     updatedAt: '2026-11-28T14:30:00Z',
   },
@@ -1513,7 +1741,7 @@ function buildGeneratedCvHtml(app: Applicant): string {
   <h2>Languages</h2>
   <ul>${app.languages.map((l) => `<li>${safe(l.language)} — ${safe(l.proficiency)}</li>`).join('')}</ul>
   <h2>Target Deployment Preferences</h2>
-  <p>Preferred Countries: ${safe(app.preferredCountries.join(', '))} · Expected Compensation: $${app.expectedSalaryUsd.toLocaleString()} USD/month</p>
+  <p>Preferred Countries: ${safe(app.preferredCountries.join(', '))} · Monthly Salary: ${safe(app.monthlySalary)} / month</p>
 </body>
 </html>`;
 }
@@ -1997,6 +2225,16 @@ async function startServer() {
       const language = String(req.query.language || '').trim();
       const verificationState = String(req.query.verificationState || 'ALL');
       const expiringOnly = req.query.expiringOnly === 'true';
+      const managedBy = String(req.query.managedBy || '').trim();
+
+      if (managedBy && req.authUser?.role !== 'ADMIN') {
+        res.status(403).json({
+          status: 403,
+          code: 'FORBIDDEN',
+          message: 'Only agency administrators can filter candidates by staff/CV owner.',
+        });
+        return;
+      }
 
       let list = APPLICANTS.map(getApplicantSummaryWithCounts);
 
@@ -2036,6 +2274,40 @@ async function startServer() {
           (a) => isDocExpiringWithin(a.passportExpiryDate, 60) || isDocExpiringWithin(a.visaExpiryDate, 60),
         );
       }
+      if (managedBy) {
+        const matchedUser = USERS.find(
+          (u) => u.id === managedBy || u.fullName.toLowerCase() === managedBy.toLowerCase(),
+        );
+        const managedLower = managedBy.toLowerCase();
+        list = list.filter((a) => {
+          if (
+            a.cvUploadedByUserId === managedBy ||
+            a.managedByUserId === managedBy ||
+            a.createdByUserId === managedBy
+          ) {
+            return true;
+          }
+          if (matchedUser) {
+            const targetName = matchedUser.fullName.toLowerCase();
+            if (
+              a.cvUploadedByName?.toLowerCase() === targetName ||
+              a.managedByName?.toLowerCase() === targetName ||
+              a.createdByName?.toLowerCase() === targetName
+            ) {
+              return true;
+            }
+          }
+          return DOCUMENTS.some(
+            (d) =>
+              d.applicantId === a.id &&
+              d.documentType === 'CV' &&
+              (d.uploadedByUserId === managedBy ||
+                (matchedUser
+                  ? d.uploadedBy.toLowerCase() === matchedUser.fullName.toLowerCase()
+                  : d.uploadedBy.toLowerCase() === managedLower)),
+          );
+        });
+      }
 
       res.json({
         items: list,
@@ -2071,7 +2343,6 @@ async function startServer() {
         heightCm: typeof body.heightCm === 'number' ? body.heightCm : undefined,
         weightKg: typeof body.weightKg === 'number' ? body.weightKg : undefined,
         contractPeriod: body.contractPeriod?.trim() || undefined,
-        monthlySalaryLabel: body.monthlySalaryLabel?.trim() || undefined,
         jobCategory: body.jobCategory || 'Live-In Housemaid',
         jobTitle: body.jobTitle || 'Live-In Housemaid & Housekeeper',
         experienceYears: typeof body.experienceYears === 'number' ? body.experienceYears : 0,
@@ -2082,7 +2353,7 @@ async function startServer() {
             ? body.languages
             : [{ language: 'English', proficiency: 'CONVERSATIONAL' }],
         preferredCountries: Array.isArray(body.preferredCountries) ? body.preferredCountries : ['UAE'],
-        expectedSalaryUsd: Number(body.expectedSalaryUsd) || 300,
+        monthlySalary: body.monthlySalary?.trim() || 'Negotiable',
         passportNumber: body.passportNumber || 'PENDING',
         passportIssueDate: body.passportIssueDate?.trim() || undefined,
         passportPlaceOfIssue: body.passportPlaceOfIssue?.trim() || undefined,
@@ -2093,6 +2364,10 @@ async function startServer() {
         hasVideo: false,
         documentsVerifiedCount: 0,
         documentsTotalCount: 0,
+        createdByUserId: req.authUser!.sub,
+        createdByName: req.authUser!.fullName,
+        managedByUserId: req.authUser!.sub,
+        managedByName: req.authUser!.fullName,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -2147,6 +2422,10 @@ async function startServer() {
         ...APPLICANTS[idx],
         ...patch,
         id: APPLICANTS[idx].id,
+        createdByUserId: APPLICANTS[idx].createdByUserId,
+        createdByName: APPLICANTS[idx].createdByName,
+        managedByUserId: req.authUser!.sub,
+        managedByName: req.authUser!.fullName,
         updatedAt: new Date().toISOString(),
       };
       res.json(getApplicantSummaryWithCounts(APPLICANTS[idx]));
@@ -2166,6 +2445,8 @@ async function startServer() {
       const { placementStatus, note } = req.body as { placementStatus: PlacementStatus; note?: string };
       const prev = APPLICANTS[idx].placementStatus;
       APPLICANTS[idx].placementStatus = placementStatus;
+      APPLICANTS[idx].managedByUserId = req.authUser!.sub;
+      APPLICANTS[idx].managedByName = req.authUser!.fullName;
       APPLICANTS[idx].updatedAt = new Date().toISOString();
 
       if (placementStatus === 'READY_FOR_PARTNER') {
@@ -2251,6 +2532,7 @@ async function startServer() {
         expiryDate: expiryDate || null,
         uploadedAt: new Date().toISOString(),
         uploadedBy: req.authUser!.fullName,
+        uploadedByUserId: req.authUser!.sub,
         storageKind: 'UPLOADED_FILE',
         storageRef: path.basename(storageKey),
       };
@@ -2261,7 +2543,14 @@ async function startServer() {
         applicant.videoDocumentId = docId;
         applicant.hasVideo = true;
       }
-      if (documentType === 'CV') applicant.cvDocumentId = docId;
+      if (documentType === 'CV') {
+        applicant.cvDocumentId = docId;
+        applicant.cvUploadedByUserId = req.authUser!.sub;
+        applicant.cvUploadedByName = req.authUser!.fullName;
+      }
+      applicant.managedByUserId = req.authUser!.sub;
+      applicant.managedByName = req.authUser!.fullName;
+      applicant.updatedAt = new Date().toISOString();
 
       AUDIT_EVENTS.unshift({
         id: `evt-${Date.now()}`,
@@ -2296,6 +2585,14 @@ async function startServer() {
       if (typeof approvedForPartnerView === 'boolean') {
         doc.approvedForPartnerView = approvedForPartnerView;
       }
+      if (doc.documentType === 'CV') {
+        const owner = APPLICANTS.find((a) => a.id === doc.applicantId);
+        if (owner) {
+          owner.managedByUserId = req.authUser!.sub;
+          owner.managedByName = req.authUser!.fullName;
+          owner.updatedAt = new Date().toISOString();
+        }
+      }
 
       AUDIT_EVENTS.unshift({
         id: `evt-${Date.now()}`,
@@ -2323,6 +2620,14 @@ async function startServer() {
         return;
       }
       doc.approvedForPartnerView = Boolean(req.body.approvedForPartnerView);
+      if (doc.documentType === 'CV') {
+        const owner = APPLICANTS.find((a) => a.id === doc.applicantId);
+        if (owner) {
+          owner.managedByUserId = req.authUser!.sub;
+          owner.managedByName = req.authUser!.fullName;
+          owner.updatedAt = new Date().toISOString();
+        }
+      }
       const { storageKind: _k, storageRef: _r, ...publicDoc } = doc;
       res.json(publicDoc);
     },
@@ -2369,6 +2674,12 @@ async function startServer() {
           mimeType: doc.mimeType,
           dataBase64: buffer.toString('base64'),
         });
+        const owner = APPLICANTS.find((a) => a.id === doc.applicantId);
+        if (owner) {
+          owner.managedByUserId = req.authUser!.sub;
+          owner.managedByName = req.authUser!.fullName;
+          owner.updatedAt = new Date().toISOString();
+        }
         res.json(extracted);
       } catch (err: unknown) {
         const e = err as Error & { status?: number; code?: string };
@@ -2683,7 +2994,7 @@ async function startServer() {
         targetCountry: String(req.body.targetCountry || 'UAE'),
         openQuota: Number(req.body.openQuota) || 10,
         filledCount: 0,
-        salaryBandUsd: String(req.body.salaryBandUsd || '$550 - $850'),
+        salaryBand: String(req.body.salaryBand || '2,000 - 2,800 AED'),
         deadlineDate: String(req.body.deadlineDate || daysFromNowIso(90)),
       };
       agency.quotas.push(quota);

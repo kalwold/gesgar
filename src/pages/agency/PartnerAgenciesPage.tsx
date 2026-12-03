@@ -30,7 +30,7 @@ const quotaSchema = z.object({
   jobCategory: z.string().min(2, 'Category required'),
   targetCountry: z.string().min(2, 'Country required'),
   openQuota: z.coerce.number().int().min(1, 'Minimum 1 slot').max(500),
-  salaryBandUsd: z.string().min(3, 'Salary band required'),
+  salaryBand: z.string().min(3, 'Salary band required'),
   deadlineDate: z.string().min(8, 'Deadline required'),
 });
 
@@ -143,7 +143,7 @@ export function PartnerAgenciesPage() {
       jobCategory: 'Live-In Housemaid',
       targetCountry: 'UAE',
       openQuota: 20,
-      salaryBandUsd: '$550 - $850',
+      salaryBand: '2,000 - 2,800 AED',
       deadlineDate: '2027-03-30',
     },
   });
@@ -575,7 +575,7 @@ export function PartnerAgenciesPage() {
                             <td className="px-5 py-2 font-medium text-slate-800">{q.jobCategory}</td>
                             <td className="px-5 py-2 text-slate-600">{q.targetCountry}</td>
                             <td className="px-5 py-2 font-mono tabular-nums text-slate-700">
-                              {q.salaryBandUsd}
+                              {q.salaryBand}
                             </td>
                             <td className="px-5 py-2 text-right font-mono tabular-nums text-slate-900">
                               {q.filledCount} / {q.openQuota}
@@ -1021,10 +1021,11 @@ export function PartnerAgenciesPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Salary Band (USD)
+                    Monthly Salary Band
                   </label>
                   <input
-                    {...register('salaryBandUsd')}
+                    {...register('salaryBand')}
+                    placeholder="2,000 - 2,800 AED"
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md font-mono"
                   />
                 </div>

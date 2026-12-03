@@ -257,7 +257,7 @@ export function PartnerMyPicksPage() {
                       </span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono tabular-nums">
-                        ${applicant.expectedSalaryUsd.toLocaleString()}/mo
+                        {applicant.monthlySalary}/mo
                       </span>
                     </div>
 

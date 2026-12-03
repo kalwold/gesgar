@@ -13,7 +13,7 @@ import {
   Save,
   UserCheck,
 } from 'lucide-react';
-import { applicantsApi } from '../../api/services';
+import { applicantsApi, documentsApi } from '../../api/services';
 import { DocumentVaultTab } from '../../components/DocumentVaultTab';
 import { PresignedImage } from '../../components/PresignedImage';
 import { PresignedMediaModal } from '../../components/PresignedMediaModal';
@@ -42,7 +42,7 @@ const profileEditSchema = z.object({
   jobTitle: z.string().min(2),
   jobCategory: z.string().min(2),
   experienceYears: z.coerce.number().min(0).max(45),
-  expectedSalaryUsd: z.coerce.number().min(200),
+  monthlySalary: z.string().min(1, 'Monthly salary is required'),
   passportNumber: z.string().min(4),
   passportIssueDate: z.string().optional(),
   passportPlaceOfIssue: z.string().optional(),
@@ -60,7 +60,6 @@ const profileEditSchema = z.object({
   heightCm: optionalNumberEdit,
   weightKg: optionalNumberEdit,
   contractPeriod: z.string().optional(),
-  monthlySalaryLabel: z.string().optional(),
   bio: z.string().min(10),
 });
 
@@ -115,7 +114,7 @@ export function ApplicantProfilePage() {
         jobTitle: values.jobTitle,
         jobCategory: values.jobCategory,
         experienceYears: values.experienceYears,
-        expectedSalaryUsd: values.expectedSalaryUsd,
+        monthlySalary: values.monthlySalary.trim(),
         passportNumber: values.passportNumber,
         passportIssueDate: values.passportIssueDate?.trim() || undefined,
         passportPlaceOfIssue: values.passportPlaceOfIssue?.trim() || undefined,
@@ -139,7 +138,6 @@ export function ApplicantProfilePage() {
         heightCm: values.heightCm,
         weightKg: values.weightKg,
         contractPeriod: values.contractPeriod?.trim() || undefined,
-        monthlySalaryLabel: values.monthlySalaryLabel?.trim() || undefined,
         bio: values.bio,
       }),
     onSuccess: () => {
@@ -172,7 +170,7 @@ export function ApplicantProfilePage() {
       heightCm: parsed.heightCm ?? applicant.heightCm,
       weightKg: parsed.weightKg ?? applicant.weightKg,
       contractPeriod: parsed.contractPeriod?.trim() || applicant.contractPeriod,
-      monthlySalaryLabel: parsed.monthlySalaryLabel?.trim() || applicant.monthlySalaryLabel,
+      monthlySalary: parsed.monthlySalary?.trim() || applicant.monthlySalary,
       jobCategory: parsed.jobCategory || applicant.jobCategory,
       jobTitle: parsed.jobTitle || applicant.jobTitle,
       experienceYears: parsed.experienceYears ?? applicant.experienceYears,
@@ -182,7 +180,6 @@ export function ApplicantProfilePage() {
       preferredCountries: parsed.preferredCountries?.length
         ? parsed.preferredCountries
         : applicant.preferredCountries,
-      expectedSalaryUsd: Math.max(200, parsed.expectedSalaryUsd || applicant.expectedSalaryUsd),
       passportNumber: parsed.passportNumber?.trim() || applicant.passportNumber,
       passportIssueDate: parsed.passportIssueDate?.trim() || applicant.passportIssueDate,
       passportPlaceOfIssue: parsed.passportPlaceOfIssue?.trim() || applicant.passportPlaceOfIssue,
@@ -191,10 +188,39 @@ export function ApplicantProfilePage() {
         : applicant.passportExpiryDate,
       bio: parsed.bio?.trim() || applicant.bio,
     });
+
+    let photoAttached = false;
+    if (parsed.photoBase64 && !applicant.photoDocumentId) {
+      try {
+        const binary = atob(parsed.photoBase64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        const photoFile = new File(
+          [bytes],
+          parsed.photoFileName || `${parsed.referenceCode || applicant.referenceCode}_photo.png`,
+          { type: parsed.photoMimeType || 'image/png' },
+        );
+        await documentsApi.uploadDocumentFlow({
+          applicantId: id,
+          documentType: 'PROFILE_PHOTO',
+          file: photoFile,
+          approvedForPartnerView: true,
+          onProgress: () => undefined,
+        });
+        photoAttached = true;
+      } catch {
+        photoAttached = false;
+      }
+    }
+
     pushToast({
       variant: 'success',
       title: 'Profile auto-filled from CV',
-      description: `Updated dossier fields for ${parsed.fullName || applicant.fullName}.`,
+      description: photoAttached
+        ? `Updated dossier and extracted profile photo for ${parsed.fullName || applicant.fullName}.`
+        : `Updated dossier fields for ${parsed.fullName || applicant.fullName}.`,
     });
     void queryClient.invalidateQueries({ queryKey: ['applicant', id] });
     void queryClient.invalidateQueries({ queryKey: ['applicants'] });
@@ -247,7 +273,7 @@ export function ApplicantProfilePage() {
       jobTitle: applicant.jobTitle,
       jobCategory: applicant.jobCategory,
       experienceYears: applicant.experienceYears,
-      expectedSalaryUsd: applicant.expectedSalaryUsd,
+      monthlySalary: applicant.monthlySalary,
       passportNumber: applicant.passportNumber,
       passportIssueDate: applicant.passportIssueDate ? applicant.passportIssueDate.slice(0, 10) : '',
       passportPlaceOfIssue: applicant.passportPlaceOfIssue || '',
@@ -265,7 +291,6 @@ export function ApplicantProfilePage() {
       heightCm: applicant.heightCm,
       weightKg: applicant.weightKg,
       contractPeriod: applicant.contractPeriod || '',
-      monthlySalaryLabel: applicant.monthlySalaryLabel || '',
       bio: applicant.bio,
     });
     setIsEditing(true);
@@ -338,6 +363,17 @@ export function ApplicantProfilePage() {
               <span className="font-mono tabular-nums">
                 Docs {applicant.documentsVerifiedCount}/{applicant.documentsTotalCount} verified
               </span>
+              {(applicant.cvUploadedByName || applicant.managedByName) && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    CV / Managed by{' '}
+                    <span className="font-medium text-slate-700">
+                      {applicant.managedByName || applicant.cvUploadedByName}
+                    </span>
+                  </span>
+                </>
+              )}
             </div>
             {(applicant.heldByAgencyName || applicant.pickedByAgencyName) && (
               <p className="text-xs text-emerald-700 font-medium flex items-center gap-1.5 pt-0.5">
@@ -510,11 +546,11 @@ export function ApplicantProfilePage() {
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Expected Salary (USD)
+                      Monthly Salary
                     </label>
                     <input
-                      type="number"
-                      {...register('expectedSalaryUsd')}
+                      {...register('monthlySalary')}
+                      placeholder="1,000 SR"
                       className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md font-mono"
                     />
                   </div>
@@ -765,10 +801,9 @@ export function ApplicantProfilePage() {
                     <dd className="text-slate-900 text-right">{applicant.educationLevel}</dd>
                   </div>
                   <div className="px-4 py-3 flex justify-between gap-4">
-                    <dt className="text-slate-500">Expected Salary</dt>
+                    <dt className="text-slate-500">Monthly Salary</dt>
                     <dd className="font-mono tabular-nums font-medium text-slate-900 text-right">
-                      ${applicant.expectedSalaryUsd.toLocaleString()}/mo
-                      {applicant.monthlySalaryLabel ? ` (${applicant.monthlySalaryLabel})` : ''}
+                      {applicant.monthlySalary}/mo
                     </dd>
                   </div>
                   {applicant.contractPeriod && (

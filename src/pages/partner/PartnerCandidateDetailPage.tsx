@@ -217,7 +217,7 @@ export function PartnerCandidateDetailPage() {
               <span>{candidate.educationLevel}</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono tabular-nums font-medium text-slate-900">
-                ${candidate.expectedSalaryUsd.toLocaleString()}/mo
+                {candidate.monthlySalary}/mo
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-3 pt-1">

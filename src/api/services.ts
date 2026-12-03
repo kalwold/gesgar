@@ -91,7 +91,7 @@ export const applicantsApi = {
     heightCm?: number;
     weightKg?: number;
     contractPeriod?: string;
-    monthlySalaryLabel?: string;
+    monthlySalary: string;
     jobCategory: string;
     jobTitle: string;
     experienceYears: number;
@@ -99,7 +99,6 @@ export const applicantsApi = {
     skills: string[];
     languages?: { language: string; proficiency: 'BASIC' | 'CONVERSATIONAL' | 'FLUENT' | 'NATIVE' }[];
     preferredCountries: string[];
-    expectedSalaryUsd: number;
     passportNumber: string;
     passportIssueDate?: string;
     passportPlaceOfIssue?: string;

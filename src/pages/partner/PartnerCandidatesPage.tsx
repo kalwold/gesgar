@@ -289,7 +289,7 @@ export function PartnerCandidatesPage() {
 
                   <div className="px-4 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between gap-2">
                     <span className="text-xs font-mono tabular-nums text-slate-700 font-medium">
-                      ${candidate.expectedSalaryUsd.toLocaleString()}/mo
+                      {candidate.monthlySalary}/mo
                     </span>
                     <Link
                       to={`/partner/candidates/${candidate.id}`}
