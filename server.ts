@@ -10,9 +10,13 @@ import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type {
   Applicant,
   ApplicantDocument,
+  AppNotification,
   AuditEvent,
   AuthUser,
+  DocumentType,
+  NotificationType,
   ParsedCvData,
+  ParsedTravelDocumentData,
   PartnerAgency,
   PartnerPickRecord,
   PlacementStatus,
@@ -174,15 +178,60 @@ const ALLOWED_CV_MIME_TYPES = new Set([
 function normalizeCvDateToIso(raw?: string): string | undefined {
   if (!raw) return undefined;
   const trimmed = raw.trim();
-  const isoMatch = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(trimmed);
+  const isoMatch = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(trimmed);
   if (isoMatch) {
     return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
   }
-  const dmyMatch = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/.exec(trimmed);
+  const dmyMatch = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(trimmed);
   if (dmyMatch) {
     return `${dmyMatch[3]}-${dmyMatch[2].padStart(2, '0')}-${dmyMatch[1].padStart(2, '0')}`;
   }
+  const monthNames: Record<string, string> = {
+    JAN: '01',
+    JANUARY: '01',
+    FEB: '02',
+    FEBRUARY: '02',
+    MAR: '03',
+    MARCH: '03',
+    APR: '04',
+    APRIL: '04',
+    MAY: '05',
+    JUN: '06',
+    JUNE: '06',
+    JUL: '07',
+    JULY: '07',
+    AUG: '08',
+    AUGUST: '08',
+    SEP: '09',
+    SEPT: '09',
+    SEPTEMBER: '09',
+    OCT: '10',
+    OCTOBER: '10',
+    NOV: '11',
+    NOVEMBER: '11',
+    DEC: '12',
+    DECEMBER: '12',
+  };
+  const dMonY = /^(\d{1,2})[\s/-]+([A-Za-z]{3,9})[\s,/-]+(\d{4})$/.exec(trimmed);
+  if (dMonY) {
+    const m = monthNames[dMonY[2].toUpperCase()];
+    if (m) return `${dMonY[3]}-${m}-${dMonY[1].padStart(2, '0')}`;
+  }
+  const monDY = /^([A-Za-z]{3,9})[\s/-]+(\d{1,2})[\s,/-]+(\d{4})$/.exec(trimmed);
+  if (monDY) {
+    const m = monthNames[monDY[1].toUpperCase()];
+    if (m) return `${monDY[3]}-${m}-${monDY[2].padStart(2, '0')}`;
+  }
   return undefined;
+}
+
+function parseMrzDateToIso(yymmdd: string, pivotYear = 2000): string | undefined {
+  if (!/^\d{6}$/.test(yymmdd)) return undefined;
+  const yy = Number(yymmdd.slice(0, 2));
+  const mm = yymmdd.slice(2, 4);
+  const dd = yymmdd.slice(4, 6);
+  const year = pivotYear + yy;
+  return `${year}-${mm}-${dd}`;
 }
 
 function mapCvLanguageProficiency(
@@ -853,6 +902,299 @@ Rules:
       `${parsed.nationality || 'International'} domestic worker applicant ready for household placement.`,
     ...(extractedPhoto ?? {}),
   };
+}
+
+const DATE_TOKEN_REGEX =
+  /\b(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})\b/;
+
+async function extractTravelDocumentFromPdfText(
+  pdfBuffer: Buffer,
+  documentType: DocumentType,
+): Promise<ParsedTravelDocumentData | null> {
+  try {
+    const loadingTask = pdfjsLib.getDocument({
+      data: new Uint8Array(pdfBuffer),
+      useSystemFonts: true,
+      disableFontFace: true,
+    });
+    const doc = await loadingTask.promise;
+
+    interface PdfItem {
+      x: number;
+      y: number;
+      text: string;
+    }
+
+    const allItems: PdfItem[] = [];
+    const plainLines: string[] = [];
+
+    for (let p = 1; p <= doc.numPages; p++) {
+      const page = await doc.getPage(p);
+      const content = await page.getTextContent();
+      const rowBuckets = new Map<number, Array<{ x: number; text: string }>>();
+
+      for (const rawItem of content.items as Array<{ str?: string; transform?: number[] }>) {
+        const str = (rawItem.str || '').trim();
+        if (!str || !Array.isArray(rawItem.transform)) continue;
+        const x = Math.round(rawItem.transform[4]);
+        const y = Math.round(rawItem.transform[5] / 4) * 4 + (doc.numPages - p) * 2000;
+        allItems.push({ x, y, text: str });
+        if (!rowBuckets.has(y)) rowBuckets.set(y, []);
+        rowBuckets.get(y)!.push({ x, text: str });
+      }
+
+      const sortedYs = Array.from(rowBuckets.keys()).sort((a, b) => b - a);
+      for (const y of sortedYs) {
+        const rowText = rowBuckets
+          .get(y)!
+          .sort((a, b) => a.x - b.x)
+          .map((w) => w.text)
+          .join(' ');
+        if (rowText.trim()) plainLines.push(rowText.trim());
+      }
+    }
+
+    const fullText = plainLines.join('\n');
+    if (allItems.length === 0 || fullText.trim().length < 10) {
+      return null;
+    }
+
+    const isAsciiToken = (t: string) =>
+      /[A-Za-z0-9]/.test(t) && !/[\u0600-\u06FF\uE000-\uF8FF]/.test(t);
+
+    const findRowValue = (labelRegex: RegExp): string | undefined => {
+      const labelItem = allItems.find((w) => labelRegex.test(w.text));
+      if (!labelItem) return undefined;
+      const sameRow = allItems
+        .filter(
+          (w) =>
+            w !== labelItem &&
+            Math.abs(w.y - labelItem.y) <= 10 &&
+            isAsciiToken(w.text) &&
+            !labelRegex.test(w.text),
+        )
+        .sort((a, b) => a.x - b.x)
+        .map((w) => w.text.replace(/^[-–—]\s*/, '').trim())
+        .filter(Boolean);
+      if (sameRow.length > 0) return sameRow.join(' ').trim();
+      return undefined;
+    };
+
+    const rawExpiryVal =
+      findRowValue(/^(?:Valid\s*(?:Until|Till|Thru)|Date\s*of\s*Expiry|Expiry\s*Date|Expiration\s*Date)$/i) ||
+      (() => {
+        for (const line of plainLines) {
+          if (/(?:Valid\s*(?:Until|Till|Thru)|Date\s*of\s*Expiry|Expiry\s*Date|Expiration\s*Date)/i.test(line)) {
+            const m = DATE_TOKEN_REGEX.exec(line);
+            if (m) return m[1];
+          }
+        }
+        return undefined;
+      })();
+
+    const rawIssueVal =
+      findRowValue(/^(?:Valid\s*From|Date\s*of\s*Issue|Issue\s*Date)$/i) ||
+      (() => {
+        for (const line of plainLines) {
+          if (/(?:Valid\s*From|Date\s*of\s*Issue|Issue\s*Date)/i.test(line)) {
+            const m = DATE_TOKEN_REGEX.exec(line);
+            if (m) return m[1];
+          }
+        }
+        return undefined;
+      })();
+
+    const expiryMatch = rawExpiryVal ? DATE_TOKEN_REGEX.exec(rawExpiryVal) : null;
+    let expiryDate = normalizeCvDateToIso(expiryMatch?.[1] || rawExpiryVal);
+    const issueMatch = rawIssueVal ? DATE_TOKEN_REGEX.exec(rawIssueVal) : null;
+    const issueDate = normalizeCvDateToIso(issueMatch?.[1] || rawIssueVal);
+
+    const visaNumber = findRowValue(/^Visa\s*No\.?$/i);
+    let passportNumber = findRowValue(/^Passport\s*No\.?$/i);
+    let holderName = findRowValue(/^(?:Name|Full\s*Name)$/i);
+    const nationality = findRowValue(/^Nationality$/i);
+    const issuingAuthority = findRowValue(/^(?:Place\s*of\s*issue|Issuing\s*Authority)$/i);
+    const durationRaw = findRowValue(/^Duration\s*of\s*Stay$/i);
+    const durationMatch = durationRaw ? /(\d+\s*Days?)/i.exec(durationRaw) : null;
+
+    // Passport MRZ fallback (e.g. P<ETH... / E000814632ETH0302232F3012257<<<<<<<<<<08)
+    const mrzLine2Match = /([A-Z0-9<]{9})\d([A-Z]{3})(\d{6})\d([MF<])(\d{6})\d/i.exec(
+      fullText.replace(/\s+/g, '\n'),
+    );
+    if (mrzLine2Match) {
+      if (!passportNumber) {
+        passportNumber = mrzLine2Match[1].replace(/</g, '').trim();
+      }
+      if (!expiryDate && documentType === 'PASSPORT') {
+        expiryDate = parseMrzDateToIso(mrzLine2Match[5], 2000);
+      }
+    }
+
+    if (!expiryDate && !passportNumber && !visaNumber) {
+      return null;
+    }
+
+    return {
+      documentType,
+      expiryDate,
+      issueDate,
+      documentNumber: visaNumber || passportNumber,
+      passportNumber,
+      holderName: holderName || undefined,
+      nationality: nationality || undefined,
+      issuingAuthority: issuingAuthority || undefined,
+      durationOfStay: durationMatch?.[1] || durationRaw || undefined,
+      rawExpiryText: rawExpiryVal || expiryDate,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function extractTravelDocumentMetadata(params: {
+  documentType: DocumentType;
+  fileName: string;
+  mimeType: string;
+  dataBase64: string;
+}): Promise<ParsedTravelDocumentData> {
+  if (params.mimeType === 'application/pdf') {
+    const pdfParsed = await extractTravelDocumentFromPdfText(
+      Buffer.from(params.dataBase64, 'base64'),
+      params.documentType,
+    );
+    if (pdfParsed?.expiryDate) {
+      return pdfParsed;
+    }
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    const err = new Error(
+      'Gemini API key is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets to read expiry dates from scanned images.',
+    ) as Error & { status?: number; code?: string };
+    err.status = 503;
+    err.code = 'GEMINI_API_KEY_MISSING';
+    throw err;
+  }
+
+  const ai = new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+
+  const prompt = `You are a travel document verification extractor for Gesgar Foreign Employment Agency.
+Analyze the uploaded ${params.documentType} document (${params.fileName}) and extract its dates and identifiers accurately.
+Rules:
+1. expiryDate MUST be converted to ISO YYYY-MM-DD format.
+   - For VISA documents, read "Valid Until", "Expiry Date", "Valid Thru", or "Date of Expiry" (for example, KSA visas print dates as DD/MM/YYYY such as "03/01/2027" meaning 2027-01-03 — you can verify against Valid From + Duration of Stay, e.g. 05/10/2026 + 90 Days = 2027-01-03). Do NOT confuse the visa expiry with the passport MRZ expiry at the bottom of a visa printout.
+   - For PASSPORT documents, read "Date of Expiry" / "Expiry Date" (e.g. "25.12.2030" -> "2030-12-25") and cross-check with MRZ line 2 YYMMDD (e.g. 301225 -> 2030-12-25).
+   - For MEDICAL_CLEARANCE documents, read the certificate expiry / valid until date.
+2. issueDate MUST also be converted to ISO YYYY-MM-DD format (e.g. Valid From or Date of Issue).
+3. Put the exact printed expiry string in rawExpiryText (e.g. "03/01/2027" or "25.12.2030").
+4. Extract documentNumber (Visa No. for visas, or Passport No. for passports), passportNumber, holderName, nationality, issuingAuthority, and durationOfStay if visible. Leave absent fields null or omitted.`;
+
+  const response = await ai.models.generateContent({
+    model: 'gemini-4-hydrogen',
+    contents: {
+      parts: [
+        {
+          inlineData: {
+            mimeType: params.mimeType,
+            data: params.dataBase64,
+          },
+        },
+        { text: prompt },
+      ],
+    },
+    config: {
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          expiryDate: { type: Type.STRING },
+          issueDate: { type: Type.STRING },
+          documentNumber: { type: Type.STRING },
+          passportNumber: { type: Type.STRING },
+          holderName: { type: Type.STRING },
+          nationality: { type: Type.STRING },
+          issuingAuthority: { type: Type.STRING },
+          durationOfStay: { type: Type.STRING },
+          rawExpiryText: { type: Type.STRING },
+        },
+      },
+    },
+  });
+
+  const rawText = (response.text ?? '{}').trim();
+  const parsed = JSON.parse(rawText) as Partial<ParsedTravelDocumentData>;
+
+  const normalizedExpiry =
+    normalizeCvDateToIso(parsed.expiryDate) ||
+    normalizeCvDateToIso(parsed.rawExpiryText) ||
+    (parsed.expiryDate && /^\d{4}-\d{2}-\d{2}$/.test(parsed.expiryDate.trim())
+      ? parsed.expiryDate.trim()
+      : undefined);
+
+  const normalizedIssue =
+    normalizeCvDateToIso(parsed.issueDate) ||
+    (parsed.issueDate && /^\d{4}-\d{2}-\d{2}$/.test(parsed.issueDate.trim())
+      ? parsed.issueDate.trim()
+      : undefined);
+
+  return {
+    documentType: params.documentType,
+    expiryDate: normalizedExpiry,
+    issueDate: normalizedIssue,
+    documentNumber: parsed.documentNumber?.trim() || undefined,
+    passportNumber: parsed.passportNumber?.trim() || undefined,
+    holderName: parsed.holderName?.trim() || undefined,
+    nationality: parsed.nationality?.trim() || undefined,
+    issuingAuthority: parsed.issuingAuthority?.trim() || undefined,
+    durationOfStay: parsed.durationOfStay?.trim() || undefined,
+    rawExpiryText: parsed.rawExpiryText?.trim() || normalizedExpiry,
+  };
+}
+
+function syncApplicantExpiryFromDocument(params: {
+  applicant: Applicant;
+  documentType: DocumentType;
+  fileName: string;
+  expiryDate?: string | null;
+  passportNumber?: string;
+  actorUserId?: string;
+}) {
+  const { applicant, documentType, fileName, expiryDate, passportNumber, actorUserId } = params;
+  if (documentType === 'PASSPORT') {
+    if (expiryDate) applicant.passportExpiryDate = expiryDate.slice(0, 10);
+    if (passportNumber) applicant.passportNumber = passportNumber;
+  } else if (documentType === 'VISA' && expiryDate) {
+    applicant.visaExpiryDate = expiryDate.slice(0, 10);
+  }
+
+  if (expiryDate && (documentType === 'PASSPORT' || documentType === 'VISA')) {
+    const msDiff = new Date(expiryDate.slice(0, 10)).getTime() - Date.now();
+    const daysRemaining = Math.ceil(msDiff / (1000 * 60 * 60 * 24));
+    if (Number.isFinite(daysRemaining) && daysRemaining <= 60) {
+      const docLabel = documentType === 'VISA' ? 'Visa' : 'Passport';
+      pushNotification({
+        type: 'EXPIRY_ALERT',
+        title: `${docLabel} ${daysRemaining < 0 ? 'Expired' : 'Expiring Soon'}`,
+        message: `${applicant.fullName}'s ${docLabel.toLowerCase()} (${fileName}) ${
+          daysRemaining < 0
+            ? `expired ${Math.abs(daysRemaining)} days ago`
+            : `expires in ${daysRemaining} days (${expiryDate.slice(0, 10)})`
+        }.`,
+        targetRoles: ['ADMIN', 'STAFF'],
+        applicantId: applicant.id,
+        linkTo: `/agency/applicants/${applicant.id}`,
+        actorUserId,
+      });
+    }
+  }
 }
 
 // ============================================================================
@@ -1690,6 +2032,135 @@ const PARTNER_PICKS: PartnerPickRecord[] = [
   },
 ];
 
+interface InternalNotificationRecord {
+  id: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  targetRoles: UserRole[];
+  targetAgencyId?: string;
+  applicantId?: string | null;
+  linkTo?: string | null;
+  createdAt: string;
+  readByUserIds: string[];
+}
+
+const NOTIFICATIONS: InternalNotificationRecord[] = [
+  {
+    id: 'notif-1',
+    type: 'PARTNER_HOLD',
+    title: '24h Exclusive Hold Placed',
+    message: 'Al-Zahra Domestic Staffing LLC placed a 24h hold on Anjali Perera (HM-2026-0421).',
+    targetRoles: ['ADMIN', 'STAFF', 'PARTNER_AGENCY'],
+    targetAgencyId: 'ag-alzahra',
+    applicantId: 'app-4',
+    linkTo: '/agency/applicants/app-4',
+    createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+    readByUserIds: [],
+  },
+  {
+    id: 'notif-2',
+    type: 'EXPIRY_ALERT',
+    title: 'Passport Expired — Action Required',
+    message: 'David Kamau (HM-2026-0426) passport expired 12 days ago and requires renewal upload.',
+    targetRoles: ['ADMIN', 'STAFF'],
+    applicantId: 'app-5',
+    linkTo: '/agency/applicants/app-5',
+    createdAt: new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString(),
+    readByUserIds: [],
+  },
+  {
+    id: 'notif-3',
+    type: 'PARTNER_PICK',
+    title: 'Selection Confirmed',
+    message: 'Al-Zahra Domestic Staffing LLC confirmed placement selection for Siti Rahayu (HM-2026-0430).',
+    targetRoles: ['ADMIN', 'STAFF', 'PARTNER_AGENCY'],
+    targetAgencyId: 'ag-alzahra',
+    applicantId: 'app-6',
+    linkTo: '/agency/applicants/app-6',
+    createdAt: new Date(Date.now() - 18 * 60 * 60 * 1000).toISOString(),
+    readByUserIds: ['usr-admin-1'],
+  },
+  {
+    id: 'notif-4',
+    type: 'PARTNER_REGISTERED',
+    title: 'Partner Registration Pending Review',
+    message: 'Al-Noor Domestic Recruitment WLL (QA-MOL-11840) is awaiting compliance approval.',
+    targetRoles: ['ADMIN', 'STAFF'],
+    linkTo: '/agency/partners',
+    createdAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+    readByUserIds: [],
+  },
+  {
+    id: 'notif-5',
+    type: 'STATUS_CHANGED',
+    title: 'New Verified Candidates Available',
+    message: 'Marisol Reyes, Grace Mensah, and Naomi Osei are verified and ready in the Partner Pool.',
+    targetRoles: ['PARTNER_AGENCY'],
+    linkTo: '/partner/candidates',
+    createdAt: new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString(),
+    readByUserIds: [],
+  },
+];
+
+function pushNotification(input: {
+  type: NotificationType;
+  title: string;
+  message: string;
+  targetRoles: UserRole[];
+  targetAgencyId?: string;
+  applicantId?: string | null;
+  linkTo?: string | null;
+  actorUserId?: string;
+}) {
+  NOTIFICATIONS.unshift({
+    id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    type: input.type,
+    title: input.title,
+    message: input.message,
+    targetRoles: input.targetRoles,
+    targetAgencyId: input.targetAgencyId,
+    applicantId: input.applicantId ?? null,
+    linkTo: input.linkTo ?? null,
+    createdAt: new Date().toISOString(),
+    readByUserIds: input.actorUserId ? [input.actorUserId] : [],
+  });
+}
+
+function getVisibleNotificationsForUser(user: {
+  sub: string;
+  role: UserRole;
+  agencyId?: string;
+}): InternalNotificationRecord[] {
+  return NOTIFICATIONS.filter((n) => {
+    if (!n.targetRoles.includes(user.role)) return false;
+    if (user.role === 'PARTNER_AGENCY') {
+      return !n.targetAgencyId || n.targetAgencyId === user.agencyId;
+    }
+    return true;
+  });
+}
+
+function toPublicNotification(
+  n: InternalNotificationRecord,
+  user: { sub: string; role: UserRole },
+): AppNotification {
+  let linkTo = n.linkTo ?? null;
+  if (user.role === 'PARTNER_AGENCY' && linkTo?.startsWith('/agency/applicants/')) {
+    linkTo = '/partner/my-picks';
+  }
+  return {
+    id: n.id,
+    type: n.type,
+    title: n.title,
+    message: n.message,
+    applicantId: n.applicantId ?? null,
+    linkTo,
+    createdAt: n.createdAt,
+    isRead: n.readByUserIds.includes(user.sub),
+  };
+}
+
 // ============================================================================
 // Helper Functions
 // ============================================================================
@@ -1719,9 +2190,9 @@ function buildGeneratedCvHtml(app: Applicant): string {
   <title>${safe(app.fullName)} — Curriculum Vitae</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; color: #0f172a; margin: 0; padding: 32px; line-height: 1.55; background: #ffffff; }
-    .header { border-bottom: 2px solid #0369a1; padding-bottom: 16px; margin-bottom: 20px; }
+    .header { border-bottom: 2px solid #9f8e3e; padding-bottom: 16px; margin-bottom: 20px; }
     h1 { margin: 0; font-size: 22px; }
-    .role { color: #0369a1; font-weight: 600; font-size: 14px; margin-top: 4px; }
+    .role { color: #6f6126; font-weight: 600; font-size: 14px; margin-top: 4px; }
     .meta { color: #475569; font-size: 12px; margin-top: 8px; }
     h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: #334155; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; margin-top: 22px; }
     ul { margin: 8px 0; padding-left: 18px; font-size: 13px; }
@@ -1899,6 +2370,65 @@ async function startServer() {
           status,
           code: e.code || 'CV_EXTRACTION_FAILED',
           message: e.message || 'Could not extract structured fields from CV.',
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/documents/parse-expiry',
+    express.json({ limit: '25mb' }),
+    requireAuth,
+    requireRole('ADMIN', 'STAFF'),
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const body = req.body as {
+          documentType?: DocumentType;
+          fileName?: string;
+          mimeType?: string;
+          dataBase64?: string;
+        };
+        const documentType: DocumentType =
+          body.documentType === 'PASSPORT' ||
+          body.documentType === 'VISA' ||
+          body.documentType === 'MEDICAL_CLEARANCE'
+            ? body.documentType
+            : 'VISA';
+        const fileName = String(body.fileName || 'document.pdf').trim();
+        const mimeType = String(body.mimeType || '').toLowerCase().trim();
+        const dataBase64 = String(body.dataBase64 || '').trim();
+
+        if (!ALLOWED_CV_MIME_TYPES.has(mimeType)) {
+          res.status(400).json({
+            status: 400,
+            code: 'UNSUPPORTED_DOCUMENT_FORMAT',
+            message: 'Upload a PDF, JPG, PNG, or WebP document to extract its expiry date.',
+          });
+          return;
+        }
+        if (!dataBase64 || dataBase64.length > 20 * 1024 * 1024) {
+          res.status(400).json({
+            status: 400,
+            code: 'INVALID_DOCUMENT_PAYLOAD',
+            message: 'Document payload is missing or exceeds the 15 MB limit.',
+          });
+          return;
+        }
+
+        const extracted = await extractTravelDocumentMetadata({
+          documentType,
+          fileName,
+          mimeType,
+          dataBase64,
+        });
+        res.json(extracted);
+      } catch (err: unknown) {
+        const e = err as Error & { status?: number; code?: string };
+        const status = e.status || 500;
+        res.status(status).json({
+          status,
+          code: e.code || 'DOCUMENT_EXPIRY_EXTRACTION_FAILED',
+          message: e.message || 'Could not extract expiry date from uploaded document.',
         });
       }
     },
@@ -2146,6 +2676,15 @@ async function startServer() {
     };
     USERS.push(newUser);
 
+    pushNotification({
+      type: 'PARTNER_REGISTERED',
+      title: 'New Partner Agency Registered',
+      message: `${newAgency.name} (${newAgency.country}) self-registered for partner portal access.`,
+      targetRoles: ['ADMIN', 'STAFF'],
+      linkTo: '/agency/partners',
+      actorUserId: newUser.id,
+    });
+
     const baseClaims = {
       sub: newUser.id,
       email: newUser.email,
@@ -2384,6 +2923,16 @@ async function startServer() {
         stageTo: 'REGISTERED',
       });
 
+      pushNotification({
+        type: 'STATUS_CHANGED',
+        title: 'New Applicant Registered',
+        message: `${newApplicant.fullName} (${newApplicant.referenceCode}) registered by ${req.authUser!.fullName}.`,
+        targetRoles: ['ADMIN', 'STAFF'],
+        applicantId: newApplicant.id,
+        linkTo: `/agency/applicants/${newApplicant.id}`,
+        actorUserId: req.authUser!.sub,
+      });
+
       res.status(201).json(newApplicant);
     },
   );
@@ -2421,6 +2970,8 @@ async function startServer() {
       APPLICANTS[idx] = {
         ...APPLICANTS[idx],
         ...patch,
+        visaExpiryDate:
+          patch.visaExpiryDate === '' ? null : (patch.visaExpiryDate ?? APPLICANTS[idx].visaExpiryDate),
         id: APPLICANTS[idx].id,
         createdByUserId: APPLICANTS[idx].createdByUserId,
         createdByName: APPLICANTS[idx].createdByName,
@@ -2468,6 +3019,25 @@ async function startServer() {
         details: note || `Moved from ${prev} to ${placementStatus}.`,
         stageFrom: prev,
         stageTo: placementStatus,
+      });
+
+      const appItem = APPLICANTS[idx];
+      const assignedAgencyId = appItem.pickedByAgencyId || appItem.heldByAgencyId || undefined;
+      pushNotification({
+        type: 'STATUS_CHANGED',
+        title: 'Candidate Stage Updated',
+        message: `${appItem.fullName} (${appItem.referenceCode}) moved from ${prev.replace(/_/g, ' ')} to ${placementStatus.replace(/_/g, ' ')}.`,
+        targetRoles:
+          placementStatus === 'READY_FOR_PARTNER' || assignedAgencyId
+            ? ['ADMIN', 'STAFF', 'PARTNER_AGENCY']
+            : ['ADMIN', 'STAFF'],
+        targetAgencyId: placementStatus === 'READY_FOR_PARTNER' ? undefined : assignedAgencyId,
+        applicantId: appItem.id,
+        linkTo:
+          placementStatus === 'READY_FOR_PARTNER'
+            ? `/agency/applicants/${appItem.id}`
+            : `/agency/applicants/${appItem.id}`,
+        actorUserId: req.authUser!.sub,
       });
 
       res.json(getApplicantSummaryWithCounts(APPLICANTS[idx]));
@@ -2552,6 +3122,14 @@ async function startServer() {
       applicant.managedByName = req.authUser!.fullName;
       applicant.updatedAt = new Date().toISOString();
 
+      syncApplicantExpiryFromDocument({
+        applicant,
+        documentType,
+        fileName,
+        expiryDate: expiryDate || null,
+        actorUserId: req.authUser!.sub,
+      });
+
       AUDIT_EVENTS.unshift({
         id: `evt-${Date.now()}`,
         applicantId: applicant.id,
@@ -2560,6 +3138,16 @@ async function startServer() {
         actorRole: req.authUser!.role,
         action: `Uploaded ${String(documentType).replace(/_/g, ' ')}`,
         details: `Uploaded ${fileName} via presigned storage URL.`,
+      });
+
+      pushNotification({
+        type: 'DOCUMENT_UPLOADED',
+        title: `${String(documentType).replace(/_/g, ' ')} Uploaded`,
+        message: `${req.authUser!.fullName} uploaded ${fileName} for ${applicant.fullName}.`,
+        targetRoles: ['ADMIN', 'STAFF'],
+        applicantId: applicant.id,
+        linkTo: `/agency/applicants/${applicant.id}`,
+        actorUserId: req.authUser!.sub,
       });
 
       const { storageKind: _k, storageRef: _r, ...publicDoc } = newDoc;
@@ -2602,6 +3190,25 @@ async function startServer() {
         actorRole: req.authUser!.role,
         action: `Document ${verificationStatus === 'VERIFIED' ? 'Verified' : 'Rejected'}`,
         details: `${doc.fileName}${doc.rejectionReason ? ` — ${doc.rejectionReason}` : ''}`,
+      });
+
+      const docOwner = APPLICANTS.find((a) => a.id === doc.applicantId);
+      const docAssignedAgency =
+        docOwner?.pickedByAgencyId || docOwner?.heldByAgencyId || undefined;
+      pushNotification({
+        type: verificationStatus === 'VERIFIED' ? 'DOCUMENT_VERIFIED' : 'DOCUMENT_REJECTED',
+        title: `Document ${verificationStatus === 'VERIFIED' ? 'Verified' : 'Rejected'}`,
+        message: `${doc.fileName} for ${docOwner?.fullName || 'Applicant'} was ${
+          verificationStatus === 'VERIFIED' ? 'verified' : `rejected (${doc.rejectionReason || 'check vault'})`
+        }.`,
+        targetRoles:
+          docAssignedAgency && doc.approvedForPartnerView
+            ? ['ADMIN', 'STAFF', 'PARTNER_AGENCY']
+            : ['ADMIN', 'STAFF'],
+        targetAgencyId: docAssignedAgency,
+        applicantId: doc.applicantId,
+        linkTo: `/agency/applicants/${doc.applicantId}`,
+        actorUserId: req.authUser!.sub,
       });
 
       const { storageKind: _k, storageRef: _r, ...publicDoc } = doc;
@@ -2688,6 +3295,105 @@ async function startServer() {
           status,
           code: e.code || 'CV_EXTRACTION_FAILED',
           message: e.message || 'Could not extract structured fields from stored CV.',
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/documents/:id/parse-expiry',
+    requireAuth,
+    requireRole('ADMIN', 'STAFF'),
+    async (req: AuthedRequest, res: Response) => {
+      const doc = DOCUMENTS.find((d) => d.id === req.params.id);
+      if (!doc) {
+        res.status(404).json({ status: 404, code: 'NOT_FOUND', message: 'Document not found' });
+        return;
+      }
+      if (!ALLOWED_CV_MIME_TYPES.has(doc.mimeType)) {
+        res.status(400).json({
+          status: 400,
+          code: 'UNSUPPORTED_DOCUMENT_FORMAT',
+          message: 'Expiry extraction supports uploaded PDF, JPG, PNG, or WebP files.',
+        });
+        return;
+      }
+
+      let resolvedPath: string | null = null;
+      if (doc.storageKind === 'UPLOADED_FILE') {
+        const safeFile = path.basename(doc.storageRef);
+        const candidate = path.resolve(UPLOAD_DIR, safeFile);
+        if (candidate.startsWith(UPLOAD_DIR + path.sep) && fs.existsSync(candidate)) {
+          resolvedPath = candidate;
+        }
+      } else if (doc.storageKind === 'SEED_IMAGE') {
+        const safeFile = path.basename(doc.storageRef);
+        const candidate = path.resolve(IMAGES_DIR, safeFile);
+        if (candidate.startsWith(IMAGES_DIR + path.sep) && fs.existsSync(candidate)) {
+          resolvedPath = candidate;
+        }
+      }
+
+      if (!resolvedPath) {
+        res.status(404).json({
+          status: 404,
+          code: 'FILE_MISSING',
+          message: 'Stored document file not found for expiry scanning',
+        });
+        return;
+      }
+
+      try {
+        const buffer = fs.readFileSync(resolvedPath);
+        const extracted = await extractTravelDocumentMetadata({
+          documentType: doc.documentType,
+          fileName: doc.fileName,
+          mimeType: doc.mimeType,
+          dataBase64: buffer.toString('base64'),
+        });
+
+        if (extracted.expiryDate) {
+          doc.expiryDate = extracted.expiryDate;
+        }
+
+        const owner = APPLICANTS.find((a) => a.id === doc.applicantId);
+        if (owner) {
+          owner.managedByUserId = req.authUser!.sub;
+          owner.managedByName = req.authUser!.fullName;
+          owner.updatedAt = new Date().toISOString();
+          syncApplicantExpiryFromDocument({
+            applicant: owner,
+            documentType: doc.documentType,
+            fileName: doc.fileName,
+            expiryDate: extracted.expiryDate || doc.expiryDate,
+            passportNumber: extracted.passportNumber,
+            actorUserId: req.authUser!.sub,
+          });
+        }
+
+        if (extracted.expiryDate) {
+          AUDIT_EVENTS.unshift({
+            id: `evt-${Date.now()}`,
+            applicantId: doc.applicantId,
+            timestamp: new Date().toISOString(),
+            actorName: req.authUser!.fullName,
+            actorRole: req.authUser!.role,
+            action: `Read ${doc.documentType.replace(/_/g, ' ')} Expiry`,
+            details: `Extracted expiry date ${extracted.expiryDate}${
+              extracted.documentNumber ? ` (Doc #${extracted.documentNumber})` : ''
+            } from ${doc.fileName}.`,
+          });
+        }
+
+        const { storageKind: _k, storageRef: _r, ...publicDoc } = doc;
+        res.json({ document: publicDoc, extracted });
+      } catch (err: unknown) {
+        const e = err as Error & { status?: number; code?: string };
+        const status = e.status || 500;
+        res.status(status).json({
+          status,
+          code: e.code || 'DOCUMENT_EXPIRY_EXTRACTION_FAILED',
+          message: e.message || 'Could not extract expiry date from stored document.',
         });
       }
     },
@@ -2921,6 +3627,15 @@ async function startServer() {
         USERS.push(newUser);
         createdUser = toPublicUser(newUser);
       }
+
+      pushNotification({
+        type: 'PARTNER_REGISTERED',
+        title: 'Partner Agency Added',
+        message: `${newAgency.name} (${newAgency.country}) was registered by ${req.authUser!.fullName}.`,
+        targetRoles: ['ADMIN', 'STAFF'],
+        linkTo: '/agency/partners',
+        actorUserId: req.authUser!.sub,
+      });
 
       res.status(201).json({ agency: newAgency, createdUser });
     },
@@ -3405,6 +4120,17 @@ async function startServer() {
         stageTo: candidate.placementStatus,
       });
 
+      pushNotification({
+        type: mode === 'HOLD' ? 'PARTNER_HOLD' : 'PARTNER_PICK',
+        title: mode === 'HOLD' ? '24h Exclusive Hold Placed' : 'Exclusive Selection Confirmed',
+        message: `${agencyName} ${mode === 'HOLD' ? 'placed a 24h hold on' : 'confirmed selection for'} ${candidate.fullName} (${candidate.referenceCode}).`,
+        targetRoles: ['ADMIN', 'STAFF', 'PARTNER_AGENCY'],
+        targetAgencyId: agencyId,
+        applicantId: candidate.id,
+        linkTo: `/agency/applicants/${candidate.id}`,
+        actorUserId: req.authUser!.sub,
+      });
+
       res.status(201).json(record);
     },
   );
@@ -3469,6 +4195,16 @@ async function startServer() {
         stageTo: 'PICKED',
       });
 
+      pushNotification({
+        type: 'PARTNER_PICK',
+        title: 'Hold Confirmed to Selection',
+        message: `${req.authUser!.agencyName || 'Partner agency'} confirmed selection for ${appRecord.fullName} (${appRecord.referenceCode}).`,
+        targetRoles: ['ADMIN', 'STAFF'],
+        applicantId: appRecord.id,
+        linkTo: `/agency/applicants/${appRecord.id}`,
+        actorUserId: req.authUser!.sub,
+      });
+
       res.json(rec);
     },
   );
@@ -3500,6 +4236,16 @@ async function startServer() {
         actorRole: 'PARTNER_AGENCY',
         action: 'Interview Requested',
         details: `Requested slot: ${rec.interviewSlot}`,
+      });
+
+      pushNotification({
+        type: 'INTERVIEW_REQUESTED',
+        title: 'Candidate Interview Requested',
+        message: `${req.authUser!.agencyName || 'Partner agency'} requested an interview for ${appRecord.fullName} (${rec.interviewSlot || 'slot pending'}).`,
+        targetRoles: ['ADMIN', 'STAFF'],
+        applicantId: appRecord.id,
+        linkTo: `/agency/applicants/${appRecord.id}`,
+        actorUserId: req.authUser!.sub,
       });
 
       res.json(rec);
@@ -3539,9 +4285,54 @@ async function startServer() {
         stageTo: 'READY_FOR_PARTNER',
       });
 
+      pushNotification({
+        type: 'HOLD_RELEASED',
+        title: 'Hold Released to Pool',
+        message: `${req.authUser!.agencyName || 'Partner agency'} released ${appRecord.fullName} (${appRecord.referenceCode}) back to the pool.`,
+        targetRoles: ['ADMIN', 'STAFF'],
+        applicantId: appRecord.id,
+        linkTo: `/agency/applicants/${appRecord.id}`,
+        actorUserId: req.authUser!.sub,
+      });
+
       res.json({ released: true });
     },
   );
+
+  // --- Notifications Feed (Role-Scoped) ---
+  app.get('/api/notifications', requireAuth, (req: AuthedRequest, res: Response) => {
+    const user = req.authUser!;
+    const visible = getVisibleNotificationsForUser(user);
+    const items = visible.slice(0, 40).map((n) => toPublicNotification(n, user));
+    const unreadCount = visible.filter((n) => !n.readByUserIds.includes(user.sub)).length;
+    res.json({ items, unreadCount });
+  });
+
+  app.patch('/api/notifications/:id/read', requireAuth, (req: AuthedRequest, res: Response) => {
+    const user = req.authUser!;
+    const visible = getVisibleNotificationsForUser(user);
+    const target = visible.find((n) => n.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ status: 404, code: 'NOT_FOUND', message: 'Notification not found' });
+      return;
+    }
+    if (!target.readByUserIds.includes(user.sub)) {
+      target.readByUserIds.push(user.sub);
+    }
+    const unreadCount = visible.filter((n) => !n.readByUserIds.includes(user.sub)).length;
+    res.json({ unreadCount });
+  });
+
+  app.post('/api/notifications/read-all', requireAuth, (req: AuthedRequest, res: Response) => {
+    const user = req.authUser!;
+    const visible = getVisibleNotificationsForUser(user);
+    for (const item of visible) {
+      if (!item.readByUserIds.includes(user.sub)) {
+        item.readByUserIds.push(user.sub);
+      }
+    }
+    res.json({ unreadCount: 0 });
+  });
 
   // ============================================================================
   // Vite Dev Middleware or Production Static Fallback

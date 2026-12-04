@@ -71,9 +71,9 @@ export function PresignedMediaModal({ document, onClose }: PresignedMediaModalPr
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               {isVideo ? (
-                <Film className="w-4 h-4 text-sky-700 shrink-0" />
+                <Film className="w-4 h-4 text-brand-700 shrink-0" />
               ) : (
-                <FileText className="w-4 h-4 text-sky-700 shrink-0" />
+                <FileText className="w-4 h-4 text-brand-700 shrink-0" />
               )}
               <h3 id="presigned-modal-title" className="text-sm font-semibold text-slate-900 truncate">
                 {document.fileName}
@@ -121,7 +121,7 @@ export function PresignedMediaModal({ document, onClose }: PresignedMediaModalPr
                 download={document.fileName}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800 whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
                 Download
@@ -142,7 +142,7 @@ export function PresignedMediaModal({ document, onClose }: PresignedMediaModalPr
         <div className="flex-1 overflow-auto bg-slate-100 p-4 flex items-center justify-center min-h-[420px]">
           {isLoading ? (
             <div className="text-center space-y-2">
-              <div className="w-8 h-8 border-2 border-sky-700 border-t-transparent rounded-full animate-spin mx-auto" />
+              <div className="w-8 h-8 border-2 border-brand-600 border-t-transparent rounded-full animate-spin mx-auto" />
               <p className="text-xs text-slate-600">Requesting short-lived presigned URL...</p>
             </div>
           ) : isError || isExpired || mediaLoadError ? (
@@ -161,7 +161,7 @@ export function PresignedMediaModal({ document, onClose }: PresignedMediaModalPr
                   setMediaLoadError(false);
                   void refetch();
                 }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 Generate Fresh Presigned URL
@@ -203,7 +203,7 @@ export function PresignedMediaModal({ document, onClose }: PresignedMediaModalPr
                     href={data.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-sky-700 hover:underline font-medium"
+                    className="inline-flex items-center gap-1 text-brand-700 hover:underline font-medium"
                   >
                     Open in new tab
                     <ExternalLink className="w-3 h-3" />
@@ -217,7 +217,7 @@ export function PresignedMediaModal({ document, onClose }: PresignedMediaModalPr
                 <a
                   href={data.url}
                   download={document.fileName}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Download Document

@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { AlertCircle, ArrowLeft, ArrowRight, Building2, Lock, Mail, User } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
+import { CompanyLogo } from '../components/CompanyLogo';
 import { useToast } from '../components/ToastContext';
 
 const HOUSEKEEPING_CATEGORIES = [
@@ -125,19 +126,17 @@ export function RegisterPage() {
               <ArrowLeft className="w-3.5 h-3.5" />
               Back to Sign In
             </Link>
-            <h1 className="font-display text-2xl font-bold tracking-tight text-white">
-             Gesgar
-            </h1>
-            <p className="mt-3 text-sm text-slate-300 leading-relaxed">
+            <CompanyLogo variant="dark" size="lg" />
+            <p className="mt-4 text-sm text-slate-300 leading-relaxed">
               Register your overseas domestic placement agency to browse pre-screened housemaids,
-              review medical &amp; police clearances, and place exclusive candidate holds.
+              review passport &amp; medical clearances, and place exclusive candidate holds.
             </p>
           </div>
 
           <div className="mt-10 pt-6 border-t border-slate-800 space-y-2.5 text-xs text-slate-300">
             <p className="font-medium text-slate-400">Partner Onboarding Policy</p>
             <p>Self-registered accounts are provisioned with Partner Agency portal access.</p>
-            <p>Internal Meridian Agency staff accounts are provisioned by system administrators.</p>
+            <p>Internal Gesgar Agency staff accounts are provisioned by system administrators.</p>
           </div>
         </div>
 
@@ -169,7 +168,7 @@ export function RegisterPage() {
                     id="reg-fullName"
                     type="text"
                     {...register('fullName')}
-                    className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-600"
+                    className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
                     placeholder="Layla Al-Mansoori"
                   />
                 </div>
@@ -189,7 +188,7 @@ export function RegisterPage() {
                     type="email"
                     autoComplete="email"
                     {...register('email')}
-                    className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-600"
+                    className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
                     placeholder="recruit@partneragency.ae"
                   />
                 </div>
@@ -210,7 +209,7 @@ export function RegisterPage() {
                     id="reg-agencyName"
                     type="text"
                     {...register('agencyName')}
-                    className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-600"
+                    className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
                     placeholder="Gulf Crown Domestic Staffing"
                   />
                 </div>
@@ -227,7 +226,7 @@ export function RegisterPage() {
                   id="reg-regNum"
                   type="text"
                   {...register('registrationNumber')}
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-600"
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
                   placeholder="UAE-MOHRE-4029"
                 />
                 {errors.registrationNumber && (
@@ -245,7 +244,7 @@ export function RegisterPage() {
                   id="reg-country"
                   type="text"
                   {...register('country')}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-600"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
                   placeholder="UAE"
                 />
                 {errors.country && (
@@ -261,7 +260,7 @@ export function RegisterPage() {
                   id="reg-phone"
                   type="tel"
                   {...register('contactPhone')}
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-600"
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
                   placeholder="+971 4 555 0190"
                 />
               </div>
@@ -274,7 +273,7 @@ export function RegisterPage() {
                   id="reg-allowedCountries"
                   type="text"
                   {...register('allowedCountriesText')}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-600"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
                   placeholder="UAE, Saudi Arabia"
                 />
                 {errors.allowedCountriesText && (
@@ -295,7 +294,7 @@ export function RegisterPage() {
                       key={category}
                       className={`flex items-center gap-2 px-3 py-2 rounded-md border text-xs cursor-pointer transition-colors ${
                         checked
-                          ? 'border-sky-600 bg-sky-50 text-sky-900 font-medium'
+                          ? 'border-brand-500 bg-brand-50 text-brand-900 font-medium'
                           : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                       }`}
                     >
@@ -303,7 +302,7 @@ export function RegisterPage() {
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleCategory(category)}
-                        className="rounded border-slate-300 text-sky-700 focus:ring-sky-600"
+                        className="rounded border-slate-300 text-brand-700 focus:ring-brand-500"
                       />
                       <span>{category}</span>
                     </label>
@@ -327,7 +326,7 @@ export function RegisterPage() {
                     type="password"
                     autoComplete="new-password"
                     {...register('password')}
-                    className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-600"
+                    className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
                     placeholder="Minimum 8 characters"
                   />
                 </div>
@@ -347,7 +346,7 @@ export function RegisterPage() {
                     type="password"
                     autoComplete="new-password"
                     {...register('confirmPassword')}
-                    className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-600"
+                    className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
                     placeholder="Re-enter password"
                   />
                 </div>
@@ -360,7 +359,7 @@ export function RegisterPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-sky-700 hover:bg-sky-800 disabled:opacity-60 text-white text-sm font-medium rounded-md transition-colors whitespace-nowrap"
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-brand-700 hover:bg-brand-800 disabled:opacity-60 text-white text-sm font-medium rounded-md transition-colors whitespace-nowrap"
             >
               {isSubmitting ? 'Creating Partner Workspace...' : 'Create Partner Account'}
               <ArrowRight className="w-4 h-4" />
@@ -369,7 +368,7 @@ export function RegisterPage() {
 
           <p className="mt-5 text-xs text-slate-600 text-center">
             Already registered?{' '}
-            <Link to="/login" className="font-semibold text-sky-700 hover:text-sky-800">
+            <Link to="/login" className="font-semibold text-brand-700 hover:text-brand-800">
               Sign in to existing account
             </Link>
           </p>

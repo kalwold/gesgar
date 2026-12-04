@@ -31,7 +31,7 @@ export function DashboardPage() {
         <button
           type="button"
           onClick={() => void refetch()}
-          className="px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800"
+          className="px-4 py-2 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800"
         >
           Retry
         </button>
@@ -52,7 +52,7 @@ export function DashboardPage() {
       value: data.readyForPartnerCount,
       detail: 'Available in partner pool',
       icon: CheckCircle2,
-      tone: 'text-sky-700',
+      tone: 'text-brand-700',
     },
     {
       label: 'Held / Picked',
@@ -98,7 +98,7 @@ export function DashboardPage() {
           </Link>
           <Link
             to="/agency/applicants"
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800 whitespace-nowrap"
           >
             Applicants Directory
             <ArrowRight className="w-3.5 h-3.5" />
@@ -141,7 +141,7 @@ export function DashboardPage() {
           </div>
           <Link
             to="/agency/applicants"
-            className="text-xs font-medium text-sky-700 hover:underline whitespace-nowrap"
+            className="text-xs font-medium text-brand-700 hover:underline whitespace-nowrap"
           >
             View all applicants
           </Link>
@@ -181,7 +181,7 @@ export function DashboardPage() {
                     <td className="px-5 py-2.5 text-right whitespace-nowrap">
                       <Link
                         to={`/agency/applicants/${evt.applicantId}`}
-                        className="text-xs font-medium text-sky-700 hover:underline"
+                        className="text-xs font-medium text-brand-700 hover:underline"
                       >
                         Open Profile
                       </Link>

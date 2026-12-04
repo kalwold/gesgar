@@ -10,6 +10,8 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
+import { CompanyLogo } from '../components/CompanyLogo';
+import { NotificationBell } from '../components/NotificationBell';
 
 const BASE_NAV_ITEMS = [
   { to: '/agency/dashboard', label: 'Dashboard', icon: LayoutDashboard, adminOnly: false },
@@ -46,9 +48,7 @@ export function InternalAgencyLayout() {
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-slate-900 text-slate-100 border-r border-slate-800">
         <div className="h-14 flex items-center px-5 border-b border-slate-800">
-          <span className="font-display text-base font-semibold tracking-tight text-white whitespace-nowrap">
-            Gesgar
-          </span>
+          <CompanyLogo variant="dark" size="sm" />
         </div>
 
         <nav className="flex-1 px-3 py-5 space-y-1" aria-label="Agency navigation">
@@ -61,7 +61,7 @@ export function InternalAgencyLayout() {
                 className={({ isActive }) =>
                   `flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
                     isActive
-                      ? 'bg-sky-700 text-white'
+                      ? 'bg-[#9f8e3e] text-slate-950 font-semibold'
                       : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                   }`
                 }
@@ -100,9 +100,7 @@ export function InternalAgencyLayout() {
           />
           <aside className="relative w-64 max-w-xs bg-slate-900 text-slate-100 flex flex-col z-50">
             <div className="h-14 flex items-center justify-between px-5 border-b border-slate-800">
-              <span className="font-display text-base font-semibold text-white">
-               Gesgar
-              </span>
+              <CompanyLogo variant="dark" size="sm" />
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
@@ -123,7 +121,7 @@ export function InternalAgencyLayout() {
                     className={({ isActive }) =>
                       `flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
                         isActive
-                          ? 'bg-sky-700 text-white'
+                          ? 'bg-[#9f8e3e] text-slate-950 font-semibold'
                           : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                       }`
                     }
@@ -164,6 +162,7 @@ export function InternalAgencyLayout() {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            <NotificationBell />
             <span className="hidden sm:inline text-xs text-slate-600 whitespace-nowrap">
               {user?.email}
             </span>

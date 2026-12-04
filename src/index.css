@@ -4,6 +4,18 @@
   --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-brand-50: #faf8ef;
+  --color-brand-100: #f2edd3;
+  --color-brand-200: #e3d7a3;
+  --color-brand-300: #cfbc6d;
+  --color-brand-400: #b8a34f;
+  --color-brand-500: #9f8e3e;
+  --color-brand-600: #877731;
+  --color-brand-700: #6f6126;
+  --color-brand-800: #594e1f;
+  --color-brand-900: #463d19;
+  --color-brand-950: #29230d;
 }
 
 @layer base {

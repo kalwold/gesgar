@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { AlertCircle, ArrowRight, Lock, Mail } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
+import { CompanyLogo } from '../components/CompanyLogo';
 import type { AuthUser } from '../types';
 
 const loginSchema = z.object({
@@ -116,10 +117,8 @@ export function LoginPage() {
         {/* Left brand & context column */}
         <div className="lg:col-span-5 bg-slate-900 text-slate-100 p-8 flex flex-col justify-between">
           <div>
-            <h1 className="font-display text-2xl font-bold tracking-tight text-white">
-              Gesgar
-            </h1>
-            <p className="mt-3 text-sm text-slate-300 leading-relaxed">
+            <CompanyLogo variant="dark" size="lg" />
+            <p className="mt-4 text-sm text-slate-300 leading-relaxed">
               International housekeeping &amp; housemaid placement operations, verified compliance
               vaults, and exclusive partner recruitment pipelines.
             </p>
@@ -128,7 +127,7 @@ export function LoginPage() {
           <div className="mt-10 pt-6 border-t border-slate-800 space-y-3">
             <p className="text-xs font-medium text-slate-400">Role-Scoped Portals</p>
             <div className="space-y-2 text-xs text-slate-300">
-              <p>Internal Agency — Housemaid passport, medical, and police clearance verification</p>
+              <p>Internal Agency — Housemaid passport, visa, and medical clearance verification</p>
               <p>Partner Agency — Exclusive domestic candidate pool, intro videos, and atomic picks</p>
             </div>
           </div>
@@ -160,7 +159,7 @@ export function LoginPage() {
                   type="email"
                   autoComplete="email"
                   {...register('email')}
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-600 focus:border-sky-600"
+                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
                   placeholder="name@organization.org"
                 />
               </div>
@@ -178,7 +177,7 @@ export function LoginPage() {
                   type="password"
                   autoComplete="current-password"
                   {...register('password')}
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-600 focus:border-sky-600"
+                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
                   placeholder="Enter password"
                 />
               </div>
@@ -190,7 +189,7 @@ export function LoginPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-sky-700 hover:bg-sky-800 disabled:opacity-60 text-white text-sm font-medium rounded-md transition-colors"
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-brand-700 hover:bg-brand-800 disabled:opacity-60 text-white text-sm font-medium rounded-md transition-colors"
             >
               {isSubmitting ? 'Authenticating...' : 'Sign In'}
               <ArrowRight className="w-4 h-4" />
@@ -201,7 +200,7 @@ export function LoginPage() {
             <span>New overseas recruitment partner?</span>
             <Link
               to="/register"
-              className="font-semibold text-sky-700 hover:text-sky-800 whitespace-nowrap"
+              className="font-semibold text-brand-700 hover:text-brand-800 whitespace-nowrap"
             >
               Register a Partner Agency
             </Link>
@@ -220,10 +219,10 @@ export function LoginPage() {
                   type="button"
                   disabled={isSubmitting}
                   onClick={() => void handleQuickDemo(acc.email, acc.password)}
-                  className="text-left p-2.5 rounded-md border border-slate-200 hover:border-sky-600 hover:bg-sky-50/40 transition-colors"
+                  className="text-left p-2.5 rounded-md border border-slate-200 hover:border-brand-500 hover:bg-brand-50/50 transition-colors"
                 >
                   <p className="text-xs font-semibold text-slate-900">{acc.label}</p>
-                  <p className="text-[11px] font-mono text-sky-800 mt-0.5 truncate">{acc.email}</p>
+                  <p className="text-[11px] font-mono text-brand-700 mt-0.5 truncate">{acc.email}</p>
                   <p className="text-[11px] text-slate-500 mt-0.5 truncate">{acc.roleDetail}</p>
                 </button>
               ))}

@@ -17,9 +17,16 @@ import { applicantsApi, documentsApi } from '../api/services';
 import { ExpiryAlertInline, VerificationStatusIndicator } from './StatusIndicator';
 import { useToast } from './ToastContext';
 import { formatBytes, formatDateTime } from '../utils/dateUtils';
-import type { ApiErrorResponse, ApplicantDocument, DocumentType, ParsedCvData } from '../types';
+import type {
+  ApiErrorResponse,
+  ApplicantDocument,
+  DocumentType,
+  ParsedCvData,
+  ParsedTravelDocumentData,
+} from '../types';
 
 const EXTRACTABLE_CV_MIMES = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+const EXPIRY_EXTRACTABLE_TYPES = new Set<DocumentType>(['VISA', 'PASSPORT', 'MEDICAL_CLEARANCE']);
 
 const DOCUMENT_CATEGORIES: Array<{
   type: DocumentType;
@@ -37,8 +44,8 @@ const DOCUMENT_CATEGORIES: Array<{
   },
   {
     type: 'PASSPORT',
-    title: 'Passport Bio Page',
-    acceptedMime: '.pdf,.jpg,.jpeg,.png,application/pdf,image/*',
+    title: 'Passport Image / PDF',
+    acceptedMime: '.pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*',
     maxMb: 15,
     requiresExpiry: true,
   },
@@ -52,13 +59,6 @@ const DOCUMENT_CATEGORIES: Array<{
   {
     type: 'MEDICAL_CLEARANCE',
     title: 'Medical Fitness Clearance',
-    acceptedMime: '.pdf,.jpg,.jpeg,.png,application/pdf,image/*',
-    maxMb: 20,
-    requiresExpiry: true,
-  },
-  {
-    type: 'POLICE_CLEARANCE',
-    title: 'Police Clearance Certificate',
     acceptedMime: '.pdf,.jpg,.jpeg,.png,application/pdf,image/*',
     maxMb: 20,
     requiresExpiry: true,
@@ -109,11 +109,32 @@ export function DocumentVaultTab({
   const [expiryDate, setExpiryDate] = useState('');
   const [approvedForPartner, setApprovedForPartner] = useState(true);
   const [autoFillFromUploadedCv, setAutoFillFromUploadedCv] = useState(true);
+  const [autoReadExpiryFromDoc, setAutoReadExpiryFromDoc] = useState(true);
+  const [lastExtractedExpiryInfo, setLastExtractedExpiryInfo] = useState<string | null>(null);
   const [extractingDocId, setExtractingDocId] = useState<string | null>(null);
+  const [extractingExpiryDocId, setExtractingExpiryDocId] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [uploads, setUploads] = useState<UploadQueueItem[]>([]);
   const [rejectingDocId, setRejectingDocId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+
+  const formatExtractedSummary = (
+    docType: DocumentType,
+    fileName: string,
+    parsed: ParsedTravelDocumentData,
+  ) => {
+    const label = docType === 'VISA' ? 'Visa' : docType === 'PASSPORT' ? 'Passport' : 'Document';
+    const parts = [
+      `${label} expiry read from ${fileName}: ${parsed.expiryDate || 'Not found'}`,
+      parsed.documentNumber ? `Doc #${parsed.documentNumber}` : null,
+      parsed.passportNumber && parsed.passportNumber !== parsed.documentNumber
+        ? `Passport ${parsed.passportNumber}`
+        : null,
+      parsed.issueDate ? `Valid From ${parsed.issueDate}` : null,
+      parsed.durationOfStay ? `${parsed.durationOfStay}` : null,
+    ].filter(Boolean);
+    return parts.join(' · ');
+  };
 
   const verifyMutation = useMutation({
     mutationFn: (params: {
@@ -135,6 +156,8 @@ export function DocumentVaultTab({
       setRejectReason('');
       void queryClient.invalidateQueries({ queryKey: ['applicant', applicantId] });
       void queryClient.invalidateQueries({ queryKey: ['applicants'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
     onError: () => {
       pushToast({ variant: 'error', title: 'Unable to update verification status' });
@@ -198,11 +221,43 @@ export function DocumentVaultTab({
     ]);
 
     try {
+      let resolvedExpiryDate = expiryDate || undefined;
+      let extractedSummaryText: string | null = null;
+      const resolvedMime =
+        file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+
+      if (
+        !resolvedExpiryDate &&
+        autoReadExpiryFromDoc &&
+        EXPIRY_EXTRACTABLE_TYPES.has(docType) &&
+        EXTRACTABLE_CV_MIMES.has(resolvedMime.toLowerCase())
+      ) {
+        try {
+          const parsed = await documentsApi.parseExpiryFromFile(file, docType);
+          if (parsed.expiryDate) {
+            resolvedExpiryDate = parsed.expiryDate;
+            setExpiryDate(parsed.expiryDate);
+            extractedSummaryText = formatExtractedSummary(docType, file.name, parsed);
+            setLastExtractedExpiryInfo(extractedSummaryText);
+          }
+        } catch (err: unknown) {
+          let msg = 'Could not read expiry automatically; you can enter it manually.';
+          if (axios.isAxiosError<ApiErrorResponse>(err) && err.response?.data?.message) {
+            msg = err.response.data.message;
+          }
+          pushToast({
+            variant: 'warning',
+            title: 'Auto-read expiry skipped',
+            description: msg,
+          });
+        }
+      }
+
       const uploadedDoc = await documentsApi.uploadDocumentFlow({
         applicantId,
         documentType: docType,
         file,
-        expiryDate: expiryDate || undefined,
+        expiryDate: resolvedExpiryDate,
         approvedForPartnerView: approvedForPartner,
         onProgress: (percent) => {
           setUploads((prev) =>
@@ -216,12 +271,16 @@ export function DocumentVaultTab({
       );
       pushToast({
         variant: 'success',
-        title: 'Presigned upload completed',
-        description: `${file.name} stored in vault.`,
+        title: resolvedExpiryDate
+          ? 'Uploaded & expiry date recorded'
+          : 'Presigned upload completed',
+        description: extractedSummaryText || `${file.name} stored in vault.`,
       });
       setExpiryDate('');
       void queryClient.invalidateQueries({ queryKey: ['applicant', applicantId] });
       void queryClient.invalidateQueries({ queryKey: ['applicants'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
 
       if (
         docType === 'CV' &&
@@ -281,6 +340,44 @@ export function DocumentVaultTab({
       });
     } finally {
       setExtractingDocId(null);
+    }
+  };
+
+  const handleReadStoredExpiry = async (doc: ApplicantDocument) => {
+    setExtractingExpiryDocId(doc.id);
+    try {
+      const { extracted } = await documentsApi.parseStoredDocumentExpiry(doc.id);
+      if (extracted.expiryDate) {
+        const summary = formatExtractedSummary(doc.documentType, doc.fileName, extracted);
+        setLastExtractedExpiryInfo(summary);
+        pushToast({
+          variant: 'success',
+          title: 'Expiry date extracted',
+          description: summary,
+        });
+      } else {
+        pushToast({
+          variant: 'warning',
+          title: 'No expiry date detected',
+          description: `Could not locate an expiry date on ${doc.fileName}.`,
+        });
+      }
+      void queryClient.invalidateQueries({ queryKey: ['applicant', applicantId] });
+      void queryClient.invalidateQueries({ queryKey: ['applicants'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    } catch (err: unknown) {
+      let msg = 'Could not read expiry date from this document.';
+      if (axios.isAxiosError<ApiErrorResponse>(err) && err.response?.data?.message) {
+        msg = err.response.data.message;
+      }
+      pushToast({
+        variant: 'error',
+        title: 'Expiry extraction failed',
+        description: msg,
+      });
+    } finally {
+      setExtractingExpiryDocId(null);
     }
   };
 
@@ -350,23 +447,53 @@ export function DocumentVaultTab({
                 type="checkbox"
                 checked={approvedForPartner}
                 onChange={(e) => setApprovedForPartner(e.target.checked)}
-                className="rounded border-slate-300 text-sky-700 focus:ring-sky-600"
+                className="rounded border-slate-300 text-brand-700 focus:ring-brand-500"
               />
               Mark approved for Partner Agency viewing after upload
             </label>
             {selectedDocType === 'CV' && onCvExtracted && (
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-sky-800 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-brand-800 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={autoFillFromUploadedCv}
                   onChange={(e) => setAutoFillFromUploadedCv(e.target.checked)}
-                  className="rounded border-slate-300 text-sky-700 focus:ring-sky-600"
+                  className="rounded border-slate-300 text-brand-700 focus:ring-brand-500"
                 />
                 Auto-extract &amp; fill applicant profile fields from uploaded CV
               </label>
             )}
+            {EXPIRY_EXTRACTABLE_TYPES.has(selectedDocType) && (
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-brand-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoReadExpiryFromDoc}
+                  onChange={(e) => setAutoReadExpiryFromDoc(e.target.checked)}
+                  className="rounded border-slate-300 text-brand-700 focus:ring-brand-500"
+                />
+                Auto-read expiry date from uploaded{' '}
+                {selectedDocType === 'VISA'
+                  ? 'Visa'
+                  : selectedDocType === 'PASSPORT'
+                    ? 'Passport'
+                    : 'Medical Clearance'}
+              </label>
+            )}
           </div>
         </div>
+
+        {lastExtractedExpiryInfo && (
+          <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-md bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+            <span className="font-medium">{lastExtractedExpiryInfo}</span>
+            <button
+              type="button"
+              onClick={() => setLastExtractedExpiryInfo(null)}
+              className="text-emerald-700 hover:text-emerald-950 shrink-0"
+              aria-label="Dismiss extracted expiry banner"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         <div
           onDragOver={(e) => {
@@ -383,7 +510,7 @@ export function DocumentVaultTab({
           }}
           className={`border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors ${
             isDragging
-              ? 'border-sky-600 bg-sky-50'
+              ? 'border-brand-500 bg-brand-50'
               : 'border-slate-300 bg-slate-50/70 hover:border-slate-400 hover:bg-slate-50'
           }`}
         >
@@ -398,7 +525,7 @@ export function DocumentVaultTab({
               e.target.value = '';
             }}
           />
-          <UploadCloud className="w-7 h-7 text-sky-700 mx-auto mb-2" />
+          <UploadCloud className="w-7 h-7 text-brand-700 mx-auto mb-2" />
           <p className="text-xs font-medium text-slate-800">
             Drag &amp; drop {activeCategoryMeta.title} here, or click to browse
           </p>
@@ -430,7 +557,7 @@ export function DocumentVaultTab({
                         ? 'bg-red-600'
                         : item.status === 'COMPLETE'
                           ? 'bg-emerald-600'
-                          : 'bg-sky-700'
+                          : 'bg-brand-600'
                     }`}
                     style={{ width: `${item.progress}%` }}
                   />
@@ -460,7 +587,7 @@ export function DocumentVaultTab({
             >
               <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <CategoryIcon className="w-4 h-4 text-sky-700 shrink-0" />
+                  <CategoryIcon className="w-4 h-4 text-brand-700 shrink-0" />
                   <h4 className="text-xs font-semibold text-slate-900">{category.title}</h4>
                 </div>
                 <span className="text-[11px] font-mono tabular-nums text-slate-500">
@@ -477,7 +604,7 @@ export function DocumentVaultTab({
                       setSelectedDocType(category.type);
                       fileInputRef.current?.click();
                     }}
-                    className="mx-auto px-3 py-1.5 text-xs font-medium text-sky-700 border border-sky-200 bg-sky-50 rounded hover:bg-sky-100"
+                    className="mx-auto px-3 py-1.5 text-xs font-medium text-brand-700 border border-brand-200 bg-brand-50 rounded hover:bg-brand-100"
                   >
                     Upload {category.type.replace(/_/g, ' ')}
                   </button>
@@ -518,7 +645,7 @@ export function DocumentVaultTab({
                           <button
                             type="button"
                             onClick={() => onPreviewDocument(doc)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-sky-700 bg-sky-50 border border-sky-200 rounded hover:bg-sky-100 whitespace-nowrap"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 border border-brand-200 rounded hover:bg-brand-100 whitespace-nowrap"
                           >
                             <Eye className="w-3.5 h-3.5" />
                             {doc.documentType === 'INTRO_VIDEO' ? 'Stream Video' : 'Preview'}
@@ -531,7 +658,7 @@ export function DocumentVaultTab({
                                 type="button"
                                 disabled={extractingDocId === doc.id}
                                 onClick={() => void handleExtractStoredCv(doc)}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-sky-800 bg-white border border-sky-300 rounded hover:bg-sky-50 disabled:opacity-50 whitespace-nowrap"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-brand-800 bg-white border border-brand-300 rounded hover:bg-brand-50 disabled:opacity-50 whitespace-nowrap"
                               >
                                 {extractingDocId === doc.id ? (
                                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -539,6 +666,23 @@ export function DocumentVaultTab({
                                   <Sparkles className="w-3.5 h-3.5" />
                                 )}
                                 {extractingDocId === doc.id ? 'Scanning CV...' : 'Auto-Fill Profile'}
+                              </button>
+                            )}
+
+                          {EXPIRY_EXTRACTABLE_TYPES.has(doc.documentType) &&
+                            EXTRACTABLE_CV_MIMES.has(doc.mimeType.toLowerCase()) && (
+                              <button
+                                type="button"
+                                disabled={extractingExpiryDocId === doc.id}
+                                onClick={() => void handleReadStoredExpiry(doc)}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-brand-800 bg-white border border-brand-300 rounded hover:bg-brand-50 disabled:opacity-50 whitespace-nowrap"
+                              >
+                                {extractingExpiryDocId === doc.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Sparkles className="w-3.5 h-3.5" />
+                                )}
+                                {extractingExpiryDocId === doc.id ? 'Reading Expiry...' : 'Read Expiry'}
                               </button>
                             )}
 
@@ -578,7 +722,7 @@ export function DocumentVaultTab({
                                 visible: e.target.checked,
                               })
                             }
-                            className="rounded border-slate-300 text-sky-700 focus:ring-sky-600"
+                            className="rounded border-slate-300 text-brand-700 focus:ring-brand-500"
                           />
                           <ShieldCheck className="w-3.5 h-3.5 text-slate-500" />
                           Approved for Partner View

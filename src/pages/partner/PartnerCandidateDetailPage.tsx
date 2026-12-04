@@ -88,6 +88,7 @@ export function PartnerCandidateDetailPage() {
       });
       void queryClient.invalidateQueries({ queryKey: ['partner-available-candidates'] });
       void queryClient.invalidateQueries({ queryKey: ['partner-my-picks'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
       navigate('/partner/my-picks');
     },
     onError: (err) => {
@@ -138,7 +139,7 @@ export function PartnerCandidateDetailPage() {
         <div className="flex justify-center gap-3 pt-2">
           <Link
             to="/partner/candidates"
-            className="px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md"
+            className="px-4 py-2 text-xs font-medium text-white bg-brand-700 hover:bg-brand-800 rounded-md"
           >
             Return to Available Pool
           </Link>
@@ -206,7 +207,7 @@ export function PartnerCandidateDetailPage() {
                 {candidate.referenceCode}
               </span>
             </div>
-            <p className="text-sm font-medium text-sky-800">{candidate.jobTitle}</p>
+            <p className="text-sm font-medium text-brand-800">{candidate.jobTitle}</p>
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
               <span>{candidate.nationality}</span>
               <span aria-hidden="true">·</span>
@@ -238,7 +239,7 @@ export function PartnerCandidateDetailPage() {
               setPickMode('HOLD');
               setPickModalOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-medium text-sky-800 bg-sky-50 border border-sky-200 rounded-md hover:bg-sky-100 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-medium text-brand-800 bg-brand-50 border border-brand-200 rounded-md hover:bg-brand-100 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
           >
             <Lock className="w-3.5 h-3.5" />
             Hold for 24h Review
@@ -251,7 +252,7 @@ export function PartnerCandidateDetailPage() {
               setPickMode('PICK');
               setPickModalOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
             {isLocked ? 'Unavailable' : 'Pick / Reserve Exclusively'}
@@ -266,7 +267,7 @@ export function PartnerCandidateDetailPage() {
           <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Film className="w-4 h-4 text-sky-700" />
+                <Film className="w-4 h-4 text-brand-700" />
                 <h2 className="text-xs font-semibold text-slate-900">
                   Intro &amp; Housekeeping Skill Video (Presigned Stream)
                 </h2>
@@ -278,7 +279,7 @@ export function PartnerCandidateDetailPage() {
                     setVideoLoadError(false);
                     void refetchVideo();
                   }}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-700 hover:underline"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-700 hover:underline"
                 >
                   <RefreshCw className="w-3 h-3" />
                   Refresh Stream URL
@@ -306,7 +307,7 @@ export function PartnerCandidateDetailPage() {
                       setVideoLoadError(false);
                       void refetchVideo();
                     }}
-                    className="px-3 py-1.5 text-xs font-medium text-white bg-sky-700 rounded"
+                    className="px-3 py-1.5 text-xs font-medium text-white bg-brand-700 hover:bg-brand-800 rounded"
                   >
                     Request Fresh Stream URL
                   </button>
@@ -362,7 +363,7 @@ export function PartnerCandidateDetailPage() {
                       <button
                         type="button"
                         onClick={() => setPreviewDoc(doc)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-sky-700 bg-sky-50 border border-sky-200 rounded hover:bg-sky-100 shrink-0"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-brand-800 bg-brand-50 border border-brand-200 rounded hover:bg-brand-100 shrink-0"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         Open
@@ -379,7 +380,7 @@ export function PartnerCandidateDetailPage() {
         <div className="lg:col-span-6 bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col min-h-[540px]">
           <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <FileText className="w-4 h-4 text-sky-700" />
+              <FileText className="w-4 h-4 text-brand-700" />
               <h2 className="text-xs font-semibold text-slate-900">
                 Inline Curriculum Vitae (Presigned Document)
               </h2>
@@ -391,7 +392,7 @@ export function PartnerCandidateDetailPage() {
                   setCvLoadError(false);
                   void refetchCv();
                 }}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-700 hover:underline"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-700 hover:underline"
               >
                 <RefreshCw className="w-3 h-3" />
                 Refresh CV URL
@@ -413,7 +414,7 @@ export function PartnerCandidateDetailPage() {
                     setCvLoadError(false);
                     void refetchCv();
                   }}
-                  className="px-3 py-1.5 text-xs font-medium text-white bg-sky-700 rounded"
+                  className="px-3 py-1.5 text-xs font-medium text-white bg-brand-700 hover:bg-brand-800 rounded"
                 >
                   Reload CV
                 </button>
@@ -504,7 +505,7 @@ export function PartnerCandidateDetailPage() {
                   type="button"
                   disabled={pickMutation.isPending}
                   onClick={() => pickMutation.mutate()}
-                  className="px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800 disabled:opacity-50"
+                  className="px-4 py-2 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800 disabled:opacity-50"
                 >
                   {pickMutation.isPending
                     ? 'Processing Atomic Lock...'

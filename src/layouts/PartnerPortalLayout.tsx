@@ -1,6 +1,8 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { LogOut } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
+import { CompanyLogo } from '../components/CompanyLogo';
+import { NotificationBell } from '../components/NotificationBell';
 
 export function PartnerPortalLayout() {
   const { user, logout } = useAuth();
@@ -10,12 +12,9 @@ export function PartnerPortalLayout() {
       {/* Three-zone Top Bar */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Brand wordmark */}
-          <NavLink
-            to="/partner/candidates"
-            className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
-          >
-            Meridian Partner
+          {/* Zone 1: Brand logo */}
+          <NavLink to="/partner/candidates" className="shrink-0">
+            <CompanyLogo variant="light" size="sm" label="Gesgar Partner" />
           </NavLink>
 
           {/* Zone 2: Clean single-line text nav links */}
@@ -25,7 +24,7 @@ export function PartnerPortalLayout() {
               className={({ isActive }) =>
                 `whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
                   isActive
-                    ? 'border-sky-700 text-slate-900'
+                    ? 'border-[#9f8e3e] text-slate-900'
                     : 'border-transparent text-slate-600 hover:text-slate-900'
                 }`
               }
@@ -37,7 +36,7 @@ export function PartnerPortalLayout() {
               className={({ isActive }) =>
                 `whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
                   isActive
-                    ? 'border-sky-700 text-slate-900'
+                    ? 'border-[#9f8e3e] text-slate-900'
                     : 'border-transparent text-slate-600 hover:text-slate-900'
                 }`
               }
@@ -46,8 +45,9 @@ export function PartnerPortalLayout() {
             </NavLink>
           </nav>
 
-          {/* Zone 3: Account action */}
-          <div className="flex items-center gap-4 shrink-0">
+          {/* Zone 3: Account action & notifications */}
+          <div className="flex items-center gap-3 shrink-0">
+            <NotificationBell />
             <span className="hidden md:inline text-xs text-slate-500 whitespace-nowrap truncate max-w-[220px]">
               {user?.agencyName || user?.fullName}
             </span>

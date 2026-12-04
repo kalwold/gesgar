@@ -11,8 +11,10 @@ import type {
   DashboardSummary,
   DocumentType,
   LoginRequest,
+  NotificationFeedResponse,
   PagedResponse,
   ParsedCvData,
+  ParsedTravelDocumentData,
   PartnerAgency,
   PartnerAgencyStatus,
   PartnerCandidateFilterParams,
@@ -226,6 +228,48 @@ export const documentsApi = {
       approvedForPartnerView: params.approvedForPartnerView ?? false,
     });
   },
+  parseTravelDocExpiry: async (payload: {
+    documentType: DocumentType;
+    fileName: string;
+    mimeType: string;
+    dataBase64: string;
+  }): Promise<ParsedTravelDocumentData> => {
+    const { data } = await apiClient.post<ParsedTravelDocumentData>(
+      '/api/documents/parse-expiry',
+      payload,
+    );
+    return data;
+  },
+  parseExpiryFromFile: async (
+    file: File,
+    documentType: DocumentType,
+  ): Promise<ParsedTravelDocumentData> => {
+    const arrayBuffer = await file.arrayBuffer();
+    const bytes = new Uint8Array(arrayBuffer);
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    }
+    const dataBase64 = btoa(binary);
+    const mimeType =
+      file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+    return documentsApi.parseTravelDocExpiry({
+      documentType,
+      fileName: file.name,
+      mimeType,
+      dataBase64,
+    });
+  },
+  parseStoredDocumentExpiry: async (
+    documentId: string,
+  ): Promise<{ document: ApplicantDocument; extracted: ParsedTravelDocumentData }> => {
+    const { data } = await apiClient.post<{
+      document: ApplicantDocument;
+      extracted: ParsedTravelDocumentData;
+    }>(`/api/documents/${documentId}/parse-expiry`);
+    return data;
+  },
 };
 
 export const agenciesApi = {
@@ -321,6 +365,21 @@ export const partnerApi = {
       `/api/partner/my-picks/${applicantId}/release`,
       { reason },
     );
+    return data;
+  },
+};
+
+export const notificationsApi = {
+  list: async (): Promise<NotificationFeedResponse> => {
+    const { data } = await apiClient.get<NotificationFeedResponse>('/api/notifications');
+    return data;
+  },
+  markRead: async (id: string): Promise<{ unreadCount: number }> => {
+    const { data } = await apiClient.patch<{ unreadCount: number }>(`/api/notifications/${id}/read`);
+    return data;
+  },
+  markAllRead: async (): Promise<{ unreadCount: number }> => {
+    const { data } = await apiClient.post<{ unreadCount: number }>('/api/notifications/read-all');
     return data;
   },
 };

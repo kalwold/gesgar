@@ -15,7 +15,6 @@ export type DocumentType =
   | 'PASSPORT'
   | 'VISA'
   | 'MEDICAL_CLEARANCE'
-  | 'POLICE_CLEARANCE'
   | 'PROFILE_PHOTO'
   | 'INTRO_VIDEO';
 
@@ -229,6 +228,19 @@ export interface ParsedCvData {
   photoFileName?: string;
 }
 
+export interface ParsedTravelDocumentData {
+  documentType: DocumentType;
+  expiryDate?: string;
+  issueDate?: string;
+  documentNumber?: string;
+  passportNumber?: string;
+  holderName?: string;
+  nationality?: string;
+  issuingAuthority?: string;
+  durationOfStay?: string;
+  rawExpiryText?: string;
+}
+
 export interface PartnerDemandQuota {
   id: string;
   agencyId: string;
@@ -351,4 +363,32 @@ export interface PartnerCandidateFilterParams {
   language?: string;
   education?: string;
   hasVideo?: boolean;
+}
+
+export type NotificationType =
+  | 'PARTNER_HOLD'
+  | 'PARTNER_PICK'
+  | 'INTERVIEW_REQUESTED'
+  | 'HOLD_RELEASED'
+  | 'DOCUMENT_UPLOADED'
+  | 'DOCUMENT_VERIFIED'
+  | 'DOCUMENT_REJECTED'
+  | 'STATUS_CHANGED'
+  | 'EXPIRY_ALERT'
+  | 'PARTNER_REGISTERED';
+
+export interface AppNotification {
+  id: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  applicantId?: string | null;
+  linkTo?: string | null;
+  createdAt: string;
+  isRead: boolean;
+}
+
+export interface NotificationFeedResponse {
+  items: AppNotification[];
+  unreadCount: number;
 }

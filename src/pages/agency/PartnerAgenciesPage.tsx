@@ -271,6 +271,7 @@ export function PartnerAgenciesPage() {
           : `${res.agency.name} added to accredited partners.`,
       });
       void queryClient.invalidateQueries({ queryKey: ['partner-agencies'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
       if (res.createdUser) {
         void queryClient.invalidateQueries({ queryKey: ['system-users'] });
       }
@@ -362,7 +363,7 @@ export function PartnerAgenciesPage() {
           <button
             type="button"
             onClick={() => setCreatePartnerOpen(true)}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-sky-700 hover:bg-sky-800 rounded-md whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-brand-700 hover:bg-brand-800 rounded-md whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
             Register Partner Agency
@@ -392,7 +393,7 @@ export function PartnerAgenciesPage() {
         </div>
         <div className="bg-white border border-slate-200 rounded-lg p-4">
           <p className="text-xs font-medium text-slate-500">Active Holds &amp; Picks</p>
-          <p className="font-mono tabular-nums text-2xl font-bold text-sky-700 mt-1">
+          <p className="font-mono tabular-nums text-2xl font-bold text-brand-700 mt-1">
             {kpis.activePicks}
           </p>
         </div>
@@ -407,7 +408,7 @@ export function PartnerAgenciesPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by agency name, license number, country, or contact..."
-            className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-600"
+            className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
           />
         </div>
 
@@ -436,7 +437,7 @@ export function PartnerAgenciesPage() {
           <button
             type="button"
             onClick={() => void refetch()}
-            className="px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md"
+            className="px-4 py-2 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800"
           >
             Retry
           </button>
@@ -457,7 +458,7 @@ export function PartnerAgenciesPage() {
                 <div className="p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-200">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <Building2 className="w-4 h-4 text-sky-700 shrink-0" />
+                      <Building2 className="w-4 h-4 text-brand-700 shrink-0" />
                       <h2 className="text-base font-semibold text-slate-900">{agency.name}</h2>
                       <span
                         className={`px-2 py-0.5 rounded border text-xs font-medium ${statusMeta.style}`}
@@ -541,7 +542,7 @@ export function PartnerAgenciesPage() {
                       <button
                         type="button"
                         onClick={() => setSelectedAgencyId(agency.id)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800 whitespace-nowrap"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800 whitespace-nowrap"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         Add Quota
@@ -741,7 +742,7 @@ export function PartnerAgenciesPage() {
                         key={category}
                         className={`flex items-center gap-2 px-2.5 py-1.5 rounded border text-xs cursor-pointer ${
                           checked
-                            ? 'border-sky-600 bg-sky-50 text-sky-900 font-medium'
+                            ? 'border-brand-500 bg-brand-50 text-brand-900 font-medium'
                             : 'border-slate-200 bg-white text-slate-700'
                         }`}
                       >
@@ -749,7 +750,7 @@ export function PartnerAgenciesPage() {
                           type="checkbox"
                           checked={checked}
                           onChange={() => togglePartnerCategory(category)}
-                          className="rounded border-slate-300 text-sky-700"
+                          className="rounded border-slate-300 text-brand-700"
                         />
                         <span>{category}</span>
                       </label>
@@ -769,7 +770,7 @@ export function PartnerAgenciesPage() {
                     <input
                       type="checkbox"
                       {...registerPartner('provisionLogin')}
-                      className="rounded border-slate-300 text-sky-700"
+                      className="rounded border-slate-300 text-brand-700"
                     />
                     <span>Also provision Partner Portal login for the contact email</span>
                   </label>
@@ -805,7 +806,7 @@ export function PartnerAgenciesPage() {
                 <button
                   type="submit"
                   disabled={createPartnerMutation.isPending}
-                  className="px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800 whitespace-nowrap"
+                  className="px-4 py-2 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800 whitespace-nowrap"
                 >
                   {createPartnerMutation.isPending ? 'Creating...' : 'Create Partner Agency'}
                 </button>
@@ -922,7 +923,7 @@ export function PartnerAgenciesPage() {
                         key={category}
                         className={`flex items-center gap-2 px-2.5 py-1.5 rounded border text-xs cursor-pointer ${
                           checked
-                            ? 'border-sky-600 bg-sky-50 text-sky-900 font-medium'
+                            ? 'border-brand-500 bg-brand-50 text-brand-900 font-medium'
                             : 'border-slate-200 bg-white text-slate-700'
                         }`}
                       >
@@ -930,7 +931,7 @@ export function PartnerAgenciesPage() {
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleEditCategory(category)}
-                          className="rounded border-slate-300 text-sky-700"
+                          className="rounded border-slate-300 text-brand-700"
                         />
                         <span>{category}</span>
                       </label>
@@ -950,7 +951,7 @@ export function PartnerAgenciesPage() {
                 <button
                   type="submit"
                   disabled={editPartnerMutation.isPending}
-                  className="px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800 whitespace-nowrap"
+                  className="px-4 py-2 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800 whitespace-nowrap"
                 >
                   {editPartnerMutation.isPending ? 'Saving...' : 'Save Changes'}
                 </button>
@@ -1050,7 +1051,7 @@ export function PartnerAgenciesPage() {
                 <button
                   type="submit"
                   disabled={addQuotaMutation.isPending}
-                  className="px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800"
+                  className="px-4 py-2 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800"
                 >
                   {addQuotaMutation.isPending ? 'Saving...' : 'Save Quota'}
                 </button>

@@ -20,9 +20,9 @@ const PLACEMENT_STATUS_META: Record<
   },
   READY_FOR_PARTNER: {
     label: 'Ready for Partner',
-    textColor: 'text-sky-800',
-    bgColor: 'bg-sky-50',
-    borderColor: 'border-sky-200',
+    textColor: 'text-brand-800',
+    bgColor: 'bg-brand-50',
+    borderColor: 'border-brand-200',
   },
   HELD: {
     label: 'Held',
@@ -73,7 +73,7 @@ export function PartnerStageTag({ stage }: { stage: PartnerPickStage }) {
     PICKED: { label: 'Confirmed Pick', classes: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
     INTERVIEW_REQUESTED: {
       label: 'Interview Requested',
-      classes: 'bg-sky-50 text-sky-800 border-sky-200',
+      classes: 'bg-brand-50 text-brand-800 border-brand-200',
     },
     VISA_PROCESSING: {
       label: 'In Visa Processing',

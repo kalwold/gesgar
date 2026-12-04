@@ -69,7 +69,7 @@ const ROLE_LABELS: Record<UserRole, { label: string; style: string }> = {
   },
   STAFF: {
     label: 'Operations Staff',
-    style: 'bg-sky-50 text-sky-800 border-sky-200',
+    style: 'bg-brand-50 text-brand-800 border-brand-200',
   },
   PARTNER_AGENCY: {
     label: 'Partner Recruiter',
@@ -343,7 +343,7 @@ export function UsersPage() {
         <button
           type="button"
           onClick={() => setCreateOpen(true)}
-          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-sky-700 hover:bg-sky-800 rounded-md whitespace-nowrap"
+          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-brand-700 hover:bg-brand-800 rounded-md whitespace-nowrap"
         >
           <UserPlus className="w-4 h-4" />
           Register User
@@ -360,7 +360,7 @@ export function UsersPage() {
         </div>
         <div className="bg-white border border-slate-200 rounded-lg p-4">
           <p className="text-xs font-medium text-slate-500">Internal Staff &amp; Admins</p>
-          <p className="font-mono tabular-nums text-2xl font-bold text-sky-700 mt-1">
+          <p className="font-mono tabular-nums text-2xl font-bold text-brand-700 mt-1">
             {kpis.internal}
           </p>
         </div>
@@ -387,7 +387,7 @@ export function UsersPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by full name, work email, or partner agency..."
-            className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-600"
+            className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
           />
         </div>
 
@@ -430,7 +430,7 @@ export function UsersPage() {
           <button
             type="button"
             onClick={() => void refetch()}
-            className="px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md"
+            className="px-4 py-2 text-xs font-medium text-white bg-brand-700 hover:bg-brand-800 rounded-md"
           >
             Retry
           </button>
@@ -439,7 +439,7 @@ export function UsersPage() {
         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
             <div className="flex items-center gap-2">
-              <Shield className="w-4 h-4 text-sky-700" />
+              <Shield className="w-4 h-4 text-brand-700" />
               <span className="text-xs font-semibold text-slate-800">
                 System Accounts ({filteredUsers.length})
               </span>
@@ -689,7 +689,7 @@ export function UsersPage() {
                 <button
                   type="submit"
                   disabled={createMutation.isPending}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800 whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   {createMutation.isPending ? 'Creating...' : 'Create User'}
@@ -803,7 +803,7 @@ export function UsersPage() {
                 <button
                   type="submit"
                   disabled={updateMutation.isPending}
-                  className="px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800 whitespace-nowrap"
+                  className="px-4 py-2 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800 whitespace-nowrap"
                 >
                   {updateMutation.isPending ? 'Saving...' : 'Save Changes'}
                 </button>
@@ -884,7 +884,7 @@ export function UsersPage() {
                 <button
                   type="submit"
                   disabled={resetPwdMutation.isPending}
-                  className="px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800 whitespace-nowrap"
+                  className="px-4 py-2 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800 whitespace-nowrap"
                 >
                   {resetPwdMutation.isPending ? 'Updating...' : 'Set Password'}
                 </button>

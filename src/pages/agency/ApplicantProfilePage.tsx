@@ -92,6 +92,7 @@ export function ApplicantProfilePage() {
       void queryClient.invalidateQueries({ queryKey: ['applicant', id] });
       void queryClient.invalidateQueries({ queryKey: ['applicants'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
     onError: () => {
       pushToast({ variant: 'error', title: 'Failed to update placement status' });
@@ -250,7 +251,7 @@ export function ApplicantProfilePage() {
           <button
             type="button"
             onClick={() => void refetch()}
-            className="px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md"
+            className="px-4 py-2 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800"
           >
             Retry
           </button>
@@ -395,7 +396,7 @@ export function ApplicantProfilePage() {
               value={applicant.placementStatus}
               disabled={statusMutation.isPending}
               onChange={(e) => statusMutation.mutate(e.target.value as PlacementStatus)}
-              className="px-3 py-2 text-xs font-medium border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-sky-600"
+              className="px-3 py-2 text-xs font-medium border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
             >
               <option value="REGISTERED">Registered</option>
               <option value="DOCS_PENDING">Docs Pending</option>
@@ -417,7 +418,7 @@ export function ApplicantProfilePage() {
           onClick={() => setActiveTab('vault')}
           className={`pb-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
             activeTab === 'vault'
-              ? 'border-sky-700 text-slate-900'
+              ? 'border-[#9f8e3e] text-slate-900'
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
@@ -428,7 +429,7 @@ export function ApplicantProfilePage() {
           onClick={() => setActiveTab('info')}
           className={`pb-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
             activeTab === 'info'
-              ? 'border-sky-700 text-slate-900'
+              ? 'border-[#9f8e3e] text-slate-900'
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
@@ -439,7 +440,7 @@ export function ApplicantProfilePage() {
           onClick={() => setActiveTab('timeline')}
           className={`pb-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
             activeTab === 'timeline'
-              ? 'border-sky-700 text-slate-900'
+              ? 'border-[#9f8e3e] text-slate-900'
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
@@ -719,7 +720,7 @@ export function ApplicantProfilePage() {
                 <button
                   type="submit"
                   disabled={updateProfileMutation.isPending}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800"
                 >
                   <Save className="w-3.5 h-3.5" />
                   Save Changes
@@ -897,7 +898,7 @@ export function ApplicantProfilePage() {
                     key={stage}
                     className={`p-3 rounded-md border text-xs ${
                       isCurrent
-                        ? 'border-sky-700 bg-sky-50 text-sky-900 font-semibold'
+                        ? 'border-brand-500 bg-brand-50 text-brand-900 font-semibold'
                         : isDone
                           ? 'border-emerald-200 bg-emerald-50/60 text-emerald-900'
                           : 'border-slate-200 bg-slate-50 text-slate-500'
@@ -921,7 +922,7 @@ export function ApplicantProfilePage() {
           {/* Chronological Audit Log */}
           <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2">
-              <FileCheck2 className="w-4 h-4 text-sky-700" />
+              <FileCheck2 className="w-4 h-4 text-brand-700" />
               <h3 className="text-sm font-semibold text-slate-900">Compliance &amp; Selection Audit Log</h3>
             </div>
 

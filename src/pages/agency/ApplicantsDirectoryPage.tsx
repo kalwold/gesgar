@@ -440,6 +440,7 @@ export function ApplicantsDirectoryPage() {
       });
       void queryClient.invalidateQueries({ queryKey: ['applicants'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
       resetModalState();
       setIsModalOpen(false);
     },
@@ -497,7 +498,7 @@ export function ApplicantsDirectoryPage() {
           <button
             type="button"
             onClick={handleDirectCvPickClick}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-sky-800 bg-sky-50 border border-sky-200 rounded-md hover:bg-sky-100 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-brand-800 bg-brand-50 border border-brand-200 rounded-md hover:bg-brand-100 whitespace-nowrap shrink-0"
           >
             <FileUp className="w-4 h-4" />
             Upload CV &amp; Auto-Fill
@@ -505,7 +506,7 @@ export function ApplicantsDirectoryPage() {
           <button
             type="button"
             onClick={openModal}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800 whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             Register Applicant
@@ -523,7 +524,7 @@ export function ApplicantsDirectoryPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search name, ref code, passport, or skill..."
-              className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-600"
+              className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
           </div>
 
@@ -531,7 +532,7 @@ export function ApplicantsDirectoryPage() {
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value as PlacementStatus | '')}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-sky-600"
+              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
               aria-label="Filter by status"
             >
               {STATUS_OPTIONS.map((opt) => (
@@ -546,7 +547,7 @@ export function ApplicantsDirectoryPage() {
             <select
               value={jobCategory}
               onChange={(e) => setJobCategory(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-sky-600"
+              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
               aria-label="Filter by job category"
             >
               <option value="">All Categories</option>
@@ -562,7 +563,7 @@ export function ApplicantsDirectoryPage() {
             <select
               value={country}
               onChange={(e) => setCountry(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-sky-600"
+              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
               aria-label="Filter by target country"
             >
               <option value="">All Countries</option>
@@ -583,7 +584,7 @@ export function ApplicantsDirectoryPage() {
                   e.target.value as 'ALL' | 'FULLY_VERIFIED' | 'PENDING_DOCS' | 'HAS_REJECTED',
                 )
               }
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-sky-600"
+              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
               aria-label="Filter by verification status"
             >
               <option value="ALL">All Verification</option>
@@ -623,7 +624,7 @@ export function ApplicantsDirectoryPage() {
                   id="cv-manager-filter"
                   value={managedBy}
                   onChange={(e) => setManagedBy(e.target.value)}
-                  className="px-2.5 py-1 text-xs border border-slate-300 rounded bg-white focus:outline-none focus:ring-2 focus:ring-sky-600"
+                  className="px-2.5 py-1 text-xs border border-slate-300 rounded bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
                   aria-label="Filter by user who uploaded and manages CV"
                 >
                   <option value="">All Staff &amp; Admins</option>
@@ -641,7 +642,7 @@ export function ApplicantsDirectoryPage() {
                 type="checkbox"
                 checked={expiringOnly}
                 onChange={(e) => setExpiringOnly(e.target.checked)}
-                className="rounded border-slate-300 text-sky-700 focus:ring-sky-600"
+                className="rounded border-slate-300 text-brand-700 focus:ring-brand-500"
               />
               Expiring / Expired Passports &amp; Visas (≤60 days)
             </label>
@@ -688,7 +689,7 @@ export function ApplicantsDirectoryPage() {
                     <button
                       type="button"
                       onClick={() => void refetch()}
-                      className="px-3 py-1.5 text-xs font-medium text-white bg-sky-700 rounded-md"
+                      className="px-3 py-1.5 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800"
                     >
                       Retry
                     </button>
@@ -704,7 +705,7 @@ export function ApplicantsDirectoryPage() {
                     <button
                       type="button"
                       onClick={clearFilters}
-                      className="mt-2 px-3 py-1.5 text-xs font-medium text-sky-700 border border-sky-200 bg-sky-50 rounded-md"
+                      className="mt-2 px-3 py-1.5 text-xs font-medium text-brand-700 border border-brand-200 bg-brand-50 rounded-md"
                     >
                       Clear Filters
                     </button>
@@ -716,7 +717,7 @@ export function ApplicantsDirectoryPage() {
                     <td className="px-4 py-2.5">
                       <Link
                         to={`/agency/applicants/${app.id}`}
-                        className="font-medium text-slate-900 hover:text-sky-700 block"
+                        className="font-medium text-slate-900 hover:text-brand-700 block"
                       >
                         {app.fullName}
                       </Link>
@@ -764,7 +765,7 @@ export function ApplicantsDirectoryPage() {
                     <td className="px-4 py-2.5 text-right whitespace-nowrap">
                       <Link
                         to={`/agency/applicants/${app.id}`}
-                        className="inline-flex items-center px-2.5 py-1 text-xs font-medium text-sky-700 hover:bg-sky-50 border border-slate-200 rounded"
+                        className="inline-flex items-center px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50 border border-slate-200 rounded"
                       >
                         Vault &amp; Profile
                       </Link>
@@ -807,10 +808,10 @@ export function ApplicantsDirectoryPage() {
               className="p-5 overflow-y-auto space-y-5"
             >
               {/* CV Upload & Auto-Fill Box */}
-              <div className="border border-sky-200 bg-sky-50/50 rounded-lg p-4 space-y-3">
+              <div className="border border-brand-200 bg-brand-50/50 rounded-lg p-4 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-sky-700 shrink-0" />
+                    <Sparkles className="w-4 h-4 text-brand-700 shrink-0" />
                     <div>
                       <p className="text-xs font-semibold text-slate-900">
                         Upload Candidate CV to Auto-Fill (PDF / Image)
@@ -824,7 +825,7 @@ export function ApplicantsDirectoryPage() {
                     type="button"
                     disabled={isParsingCv}
                     onClick={() => void handleLoadSampleCv()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-800 bg-white border border-sky-300 rounded-md hover:bg-sky-50 disabled:opacity-50 whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-brand-800 bg-white border border-brand-300 rounded-md hover:bg-brand-50 disabled:opacity-50 whitespace-nowrap shrink-0"
                   >
                     <FileText className="w-3.5 h-3.5" />
                     Try Sample CV (S6090)
@@ -853,20 +854,20 @@ export function ApplicantsDirectoryPage() {
                   }}
                   className={`border-2 border-dashed rounded-md p-4 text-center cursor-pointer transition-colors ${
                     isDraggingCv
-                      ? 'border-sky-600 bg-sky-100/70'
-                      : 'border-sky-300 bg-white hover:border-sky-500'
+                      ? 'border-brand-500 bg-brand-100/70'
+                      : 'border-brand-300 bg-white hover:border-brand-500'
                   }`}
                 >
                   {isParsingCv ? (
-                    <div className="flex items-center justify-center gap-2 py-1 text-xs font-medium text-sky-800">
+                    <div className="flex items-center justify-center gap-2 py-1 text-xs font-medium text-brand-800">
                       <Loader2 className="w-4 h-4 animate-spin" />
                       Scanning CV document and extracting applicant fields...
                     </div>
                   ) : (
                     <div className="flex flex-col sm:flex-row items-center justify-center gap-2 text-xs text-slate-700">
-                      <FileUp className="w-4 h-4 text-sky-700 shrink-0" />
+                      <FileUp className="w-4 h-4 text-brand-700 shrink-0" />
                       <span>
-                        <strong className="font-semibold text-sky-800">Click to select a CV</strong> or
+                        <strong className="font-semibold text-brand-800">Click to select a CV</strong> or
                         drag &amp; drop PDF / JPG / PNG here
                       </span>
                     </div>
@@ -1281,7 +1282,7 @@ export function ApplicantsDirectoryPage() {
                   <button
                     type="submit"
                     disabled={createMutation.isPending || isParsingCv}
-                    className="px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800 disabled:opacity-50 whitespace-nowrap"
+                    className="px-4 py-2 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800 disabled:opacity-50 whitespace-nowrap"
                   >
                     {createMutation.isPending ? 'Saving...' : 'Register Applicant'}
                   </button>

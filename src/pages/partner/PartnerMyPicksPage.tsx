@@ -74,6 +74,7 @@ export function PartnerMyPicksPage() {
         description: `${updated.applicant.fullName} moved to Confirmed Picks.`,
       });
       void queryClient.invalidateQueries({ queryKey: ['partner-my-picks'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
     onError: () => {
       pushToast({ variant: 'error', title: 'Could not confirm selection' });
@@ -91,6 +92,7 @@ export function PartnerMyPicksPage() {
       });
       void queryClient.invalidateQueries({ queryKey: ['partner-my-picks'] });
       void queryClient.invalidateQueries({ queryKey: ['partner-available-candidates'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
     onError: () => {
       pushToast({ variant: 'error', title: 'Failed to release hold' });
@@ -118,6 +120,7 @@ export function PartnerMyPicksPage() {
       setInterviewTarget(null);
       reset();
       void queryClient.invalidateQueries({ queryKey: ['partner-my-picks'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
     onError: () => {
       pushToast({ variant: 'error', title: 'Could not submit interview request' });
@@ -163,7 +166,7 @@ export function PartnerMyPicksPage() {
 
         <Link
           to="/partner/candidates"
-          className="px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800 whitespace-nowrap self-start sm:self-auto"
+          className="px-4 py-2 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800 whitespace-nowrap self-start sm:self-auto"
         >
           Browse Available Pool
         </Link>
@@ -178,7 +181,7 @@ export function PartnerMyPicksPage() {
             onClick={() => setActiveTab(tab.key)}
             className={`pb-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap flex items-center gap-2 ${
               activeTab === tab.key
-                ? 'border-sky-700 text-slate-900'
+                ? 'border-[#9f8e3e] text-slate-900'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
@@ -200,7 +203,7 @@ export function PartnerMyPicksPage() {
           <button
             type="button"
             onClick={() => void refetch()}
-            className="px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md"
+            className="px-4 py-2 text-xs font-medium text-white bg-brand-700 hover:bg-brand-800 rounded-md"
           >
             Retry
           </button>
@@ -213,7 +216,7 @@ export function PartnerMyPicksPage() {
           </p>
           <Link
             to="/partner/candidates"
-            className="inline-block mt-1 px-4 py-2 text-xs font-medium text-sky-700 bg-sky-50 border border-sky-200 rounded-md"
+            className="inline-block mt-1 px-4 py-2 text-xs font-medium text-brand-800 bg-brand-50 border border-brand-200 rounded-md"
           >
             Explore Available Pool
           </Link>
@@ -245,7 +248,7 @@ export function PartnerMyPicksPage() {
                       {record.stage === 'HELD' && <HoldCountdown targetIso={record.holdExpiresAt} />}
                     </div>
 
-                    <p className="text-xs font-medium text-sky-800">{applicant.jobTitle}</p>
+                    <p className="text-xs font-medium text-brand-800">{applicant.jobTitle}</p>
 
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                       <span className="font-mono tabular-nums">{applicant.referenceCode}</span>
@@ -262,7 +265,7 @@ export function PartnerMyPicksPage() {
                     </div>
 
                     {record.interviewSlot && (
-                      <p className="text-xs text-sky-800 font-medium">
+                      <p className="text-xs text-brand-800 font-medium">
                         Requested Interview Slot: {record.interviewSlot}
                       </p>
                     )}
@@ -289,7 +292,7 @@ export function PartnerMyPicksPage() {
                     <button
                       type="button"
                       onClick={() => setInterviewTarget(record)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-sky-800 bg-sky-50 border border-sky-200 rounded-md hover:bg-sky-100 whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-brand-800 bg-brand-50 border border-brand-200 rounded-md hover:bg-brand-100 whitespace-nowrap"
                     >
                       <Calendar className="w-3.5 h-3.5" />
                       Request Interview
@@ -400,7 +403,7 @@ export function PartnerMyPicksPage() {
                 <button
                   type="submit"
                   disabled={interviewMutation.isPending}
-                  className="px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md hover:bg-sky-800 disabled:opacity-50"
+                  className="px-4 py-2 text-xs font-medium text-white bg-brand-700 rounded-md hover:bg-brand-800 disabled:opacity-50"
                 >
                   {interviewMutation.isPending ? 'Submitting...' : 'Send Interview Request'}
                 </button>

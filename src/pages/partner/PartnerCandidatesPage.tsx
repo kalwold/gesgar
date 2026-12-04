@@ -70,13 +70,13 @@ export function PartnerCandidatesPage() {
         <aside className="lg:col-span-3 bg-white border border-slate-200 rounded-lg p-4 space-y-4">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
-              <SlidersHorizontal className="w-3.5 h-3.5 text-sky-700" />
+              <SlidersHorizontal className="w-3.5 h-3.5 text-brand-700" />
               Candidate Filters
             </span>
             <button
               type="button"
               onClick={resetFilters}
-              className="text-xs text-sky-700 hover:underline font-medium"
+              className="text-xs text-brand-700 hover:underline font-medium"
             >
               Reset
             </button>
@@ -91,7 +91,7 @@ export function PartnerCandidatesPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Role, skill, or name..."
-                className="w-full pl-8 pr-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-600"
+                className="w-full pl-8 pr-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
             </div>
           </div>
@@ -183,7 +183,7 @@ export function PartnerCandidatesPage() {
                 type="checkbox"
                 checked={hasVideo}
                 onChange={(e) => setHasVideo(e.target.checked)}
-                className="rounded border-slate-300 text-sky-700 focus:ring-sky-600"
+                className="rounded border-slate-300 text-brand-700 focus:ring-brand-500"
               />
               Has Intro / Housekeeping Skill Video
             </label>
@@ -202,7 +202,7 @@ export function PartnerCandidatesPage() {
               <button
                 type="button"
                 onClick={() => void refetch()}
-                className="px-4 py-2 text-xs font-medium text-white bg-sky-700 rounded-md"
+                className="px-4 py-2 text-xs font-medium text-white bg-brand-700 hover:bg-brand-800 rounded-md"
               >
                 Retry
               </button>
@@ -219,7 +219,7 @@ export function PartnerCandidatesPage() {
               <button
                 type="button"
                 onClick={resetFilters}
-                className="px-4 py-2 text-xs font-medium text-sky-700 bg-sky-50 border border-sky-200 rounded-md"
+                className="px-4 py-2 text-xs font-medium text-brand-800 bg-brand-50 border border-brand-200 rounded-md"
               >
                 Clear All Filters
               </button>
@@ -257,7 +257,7 @@ export function PartnerCandidatesPage() {
                         <h2 className="text-base font-semibold text-slate-900 leading-snug">
                           {candidate.fullName}
                         </h2>
-                        <p className="text-xs font-medium text-sky-800 mt-0.5">
+                        <p className="text-xs font-medium text-brand-800 mt-0.5">
                           {candidate.jobTitle}
                         </p>
                       </div>
@@ -293,7 +293,7 @@ export function PartnerCandidatesPage() {
                     </span>
                     <Link
                       to={`/partner/candidates/${candidate.id}`}
-                      className="px-3.5 py-2 text-xs font-medium text-white bg-sky-700 hover:bg-sky-800 rounded-md transition-colors whitespace-nowrap"
+                      className="px-3.5 py-2 text-xs font-medium text-white bg-brand-700 hover:bg-brand-800 rounded-md transition-colors whitespace-nowrap"
                     >
                       View Profile &amp; Video
                     </Link>
