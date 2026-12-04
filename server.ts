@@ -46,6 +46,26 @@ interface StoredUser extends AuthUser {
   lastLoginAt?: string | null;
 }
 
+function sanitizeAgencyLogoUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (
+    trimmed.startsWith('data:image/') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('/')
+  ) {
+    return trimmed.length <= 2_100_000 ? trimmed : undefined;
+  }
+  return undefined;
+}
+
+function getAgencyLogoUrl(agencyId?: string | null): string | undefined {
+  if (!agencyId) return undefined;
+  return AGENCIES.find((a) => a.id === agencyId)?.logoUrl;
+}
+
 function toPublicUser(u: StoredUser): AuthUser & {
   status: 'ACTIVE' | 'SUSPENDED';
   createdAt?: string;
@@ -58,6 +78,7 @@ function toPublicUser(u: StoredUser): AuthUser & {
     role: u.role,
     agencyId: u.agencyId,
     agencyName: u.agencyName,
+    agencyLogoUrl: getAgencyLogoUrl(u.agencyId),
     status: u.status,
     createdAt: u.createdAt,
     lastLoginAt: u.lastLoginAt ?? null,
@@ -2167,8 +2188,10 @@ function toPublicNotification(
 function getApplicantSummaryWithCounts(app: Applicant): Applicant {
   const docs = DOCUMENTS.filter((d) => d.applicantId === app.id);
   const verifiedCount = docs.filter((d) => d.verificationStatus === 'VERIFIED').length;
+  const assignedAgencyId = app.pickedByAgencyId || app.heldByAgencyId;
   return {
     ...app,
+    assignedAgencyLogoUrl: getAgencyLogoUrl(assignedAgencyId) ?? null,
     documentsVerifiedCount: verifiedCount,
     documentsTotalCount: docs.length,
   };
@@ -2434,7 +2457,7 @@ async function startServer() {
     },
   );
 
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '5mb' }));
 
   // --- Auth Endpoints ---
   app.post('/api/auth/login', (req: Request, res: Response) => {
@@ -2513,6 +2536,7 @@ async function startServer() {
         role: found.role,
         agencyId: found.agencyId,
         agencyName: found.agencyName,
+        agencyLogoUrl: getAgencyLogoUrl(found.agencyId),
       },
     });
   });
@@ -2570,6 +2594,7 @@ async function startServer() {
         role: activeUser.role,
         agencyId: activeUser.agencyId,
         agencyName: activeUser.agencyName,
+        agencyLogoUrl: getAgencyLogoUrl(activeUser.agencyId),
       },
     });
   });
@@ -2583,6 +2608,7 @@ async function startServer() {
       registrationNumber?: string;
       country?: string;
       contactPhone?: string;
+      logoUrl?: string;
       allowedCountries?: string[];
       allowedCategories?: string[];
     };
@@ -2594,6 +2620,7 @@ async function startServer() {
     const registrationNumber = String(body.registrationNumber || '').trim();
     const country = String(body.country || '').trim();
     const contactPhone = body.contactPhone ? String(body.contactPhone).trim() : undefined;
+    const logoUrl = sanitizeAgencyLogoUrl(body.logoUrl);
 
     if (
       fullName.length < 2 ||
@@ -2649,6 +2676,7 @@ async function startServer() {
       contactPerson: fullName,
       contactEmail: email,
       contactPhone,
+      logoUrl,
       allowedCountries,
       allowedCategories,
       activeHoldsCount: 0,
@@ -3514,6 +3542,7 @@ async function startServer() {
         contactPerson?: string;
         contactEmail?: string;
         contactPhone?: string;
+        logoUrl?: string;
         allowedCountries?: string[];
         allowedCategories?: string[];
         initialUserPassword?: string;
@@ -3525,6 +3554,7 @@ async function startServer() {
       const contactPerson = String(body.contactPerson || '').trim();
       const contactEmail = String(body.contactEmail || '').trim().toLowerCase();
       const contactPhone = body.contactPhone ? String(body.contactPhone).trim() : undefined;
+      const logoUrl = sanitizeAgencyLogoUrl(body.logoUrl);
       const initialUserPassword = body.initialUserPassword ? String(body.initialUserPassword) : '';
 
       if (
@@ -3597,6 +3627,7 @@ async function startServer() {
         contactPerson,
         contactEmail,
         contactPhone,
+        logoUrl,
         allowedCountries,
         allowedCategories,
         activeHoldsCount: 0,
@@ -3657,6 +3688,7 @@ async function startServer() {
         contactPerson?: string;
         contactEmail?: string;
         contactPhone?: string;
+        logoUrl?: string | null;
         allowedCountries?: string[];
         allowedCategories?: string[];
       };
@@ -3680,6 +3712,22 @@ async function startServer() {
       }
       if (typeof body.contactPhone === 'string') {
         agency.contactPhone = body.contactPhone.trim() || undefined;
+      }
+      if ('logoUrl' in body) {
+        if (body.logoUrl === null || body.logoUrl === '') {
+          agency.logoUrl = undefined;
+        } else {
+          const sanitized = sanitizeAgencyLogoUrl(body.logoUrl);
+          if (!sanitized) {
+            res.status(400).json({
+              status: 400,
+              code: 'VALIDATION_ERROR',
+              message: 'Partner agency logo must be a valid image data URI or URL under 2 MB.',
+            });
+            return;
+          }
+          agency.logoUrl = sanitized;
+        }
       }
       if (Array.isArray(body.allowedCountries) && body.allowedCountries.length > 0) {
         agency.allowedCountries = body.allowedCountries.map((c) => String(c).trim()).filter(Boolean);

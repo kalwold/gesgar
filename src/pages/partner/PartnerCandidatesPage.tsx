@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Film, Search, SlidersHorizontal } from 'lucide-react';
 import { partnerApi } from '../../api/services';
+import { PartnerAgencyLogo } from '../../components/PartnerAgencyLogo';
 import { PresignedImage } from '../../components/PresignedImage';
 import { CandidateCardSkeletonGrid } from '../../components/Skeletons';
 import { useAuth } from '../../auth/AuthContext';
@@ -54,9 +55,17 @@ export function PartnerCandidatesPage() {
           <h1 className="font-display text-2xl font-bold text-slate-900 tracking-tight">
             Available Candidates Pool
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Exclusively pre-screened, document-verified candidates currently unreserved for{' '}
-            <span className="font-medium text-slate-800">{user?.agencyName}</span>.
+          <p className="text-sm text-slate-500 mt-1 flex flex-wrap items-center gap-1.5">
+            <span>Exclusively pre-screened, document-verified candidates currently unreserved for</span>
+            <span className="inline-flex items-center gap-1.5 font-medium text-slate-800">
+              <PartnerAgencyLogo
+                agencyId={user?.agencyId}
+                name={user?.agencyName}
+                logoUrl={user?.agencyLogoUrl}
+                size="xs"
+              />
+              <span>{user?.agencyName}</span>
+            </span>
           </p>
         </div>
 

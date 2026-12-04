@@ -4,9 +4,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { AlertCircle, ArrowLeft, ArrowRight, Building2, Lock, Mail, User } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, Building2, Lock, Mail, RotateCcw, Upload, User } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { CompanyLogo } from '../components/CompanyLogo';
+import { PartnerAgencyLogo } from '../components/PartnerAgencyLogo';
 import { useToast } from '../components/ToastContext';
 
 const HOUSEKEEPING_CATEGORIES = [
@@ -44,6 +45,7 @@ export function RegisterPage() {
   const { pushToast } = useToast();
   const navigate = useNavigate();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [logoUrl, setLogoUrl] = useState<string>('');
 
   const {
     register,
@@ -68,6 +70,34 @@ export function RegisterPage() {
   });
 
   const selectedCategories = watch('allowedCategories');
+  const agencyNameValue = watch('agencyName');
+
+  const handleLogoUpload = (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      pushToast({
+        variant: 'error',
+        title: 'Invalid logo file',
+        description: 'Upload a PNG, JPG, WebP, or SVG image.',
+      });
+      return;
+    }
+    if (file.size > 1.5 * 1024 * 1024) {
+      pushToast({
+        variant: 'error',
+        title: 'Logo file too large',
+        description: 'Please choose an image up to 1.5 MB.',
+      });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setLogoUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   const toggleCategory = (cat: string) => {
     const exists = selectedCategories.includes(cat);
@@ -92,6 +122,7 @@ export function RegisterPage() {
         agencyName: values.agencyName.trim(),
         registrationNumber: values.registrationNumber.trim(),
         contactPhone: values.contactPhone?.trim() || undefined,
+        logoUrl: logoUrl || undefined,
         country: values.country.trim(),
         allowedCountries: allowedCountries.length > 0 ? allowedCountries : [values.country.trim()],
         allowedCategories: values.allowedCategories,
@@ -231,6 +262,47 @@ export function RegisterPage() {
                 />
                 {errors.registrationNumber && (
                   <p className="mt-1 text-xs text-red-600">{errors.registrationNumber.message}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-4 p-3 rounded-md border border-slate-200 bg-slate-50/70">
+              <div className="flex items-center gap-3 min-w-0">
+                <PartnerAgencyLogo
+                  name={agencyNameValue || 'Partner Agency'}
+                  logoUrl={logoUrl || undefined}
+                  size="lg"
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-slate-800">Agency Logo (Optional)</p>
+                  <p className="text-[11px] text-slate-500">
+                    PNG, JPG, WebP, or SVG up to 1.5 MB. Displayed in your partner portal.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer whitespace-nowrap">
+                  <Upload className="w-3.5 h-3.5" />
+                  {logoUrl ? 'Replace' : 'Upload Logo'}
+                  <input
+                    type="file"
+                    accept=".png,.jpg,.jpeg,.webp,.svg,image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      handleLogoUpload(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                {logoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setLogoUrl('')}
+                    className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Reset
+                  </button>
                 )}
               </div>
             </div>

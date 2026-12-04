@@ -11,10 +11,10 @@ import {
   Clock,
   FileCheck2,
   Save,
-  UserCheck,
 } from 'lucide-react';
 import { applicantsApi, documentsApi } from '../../api/services';
 import { DocumentVaultTab } from '../../components/DocumentVaultTab';
+import { PartnerAgencyLogo } from '../../components/PartnerAgencyLogo';
 import { PresignedImage } from '../../components/PresignedImage';
 import { PresignedMediaModal } from '../../components/PresignedMediaModal';
 import { ExpiryAlertInline, PlacementStatusTag } from '../../components/StatusIndicator';
@@ -378,8 +378,15 @@ export function ApplicantProfilePage() {
             </div>
             {(applicant.heldByAgencyName || applicant.pickedByAgencyName) && (
               <p className="text-xs text-emerald-700 font-medium flex items-center gap-1.5 pt-0.5">
-                <UserCheck className="w-3.5 h-3.5" />
-                Assigned Partner: {applicant.pickedByAgencyName || applicant.heldByAgencyName}
+                <PartnerAgencyLogo
+                  agencyId={applicant.pickedByAgencyId || applicant.heldByAgencyId}
+                  name={applicant.pickedByAgencyName || applicant.heldByAgencyName}
+                  logoUrl={applicant.assignedAgencyLogoUrl}
+                  size="xs"
+                />
+                <span>
+                  Assigned Partner: {applicant.pickedByAgencyName || applicant.heldByAgencyName}
+                </span>
               </p>
             )}
           </div>

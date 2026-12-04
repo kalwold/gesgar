@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { agenciesApi, usersApi } from '../../api/services';
 import { useAuth } from '../../auth/AuthContext';
+import { PartnerAgencyLogo } from '../../components/PartnerAgencyLogo';
 import { useToast } from '../../components/ToastContext';
 import type { SystemUser, UserRole, UserStatus } from '../../types';
 
@@ -490,9 +491,19 @@ export function UsersPage() {
                           </span>
                         </td>
                         <td className="px-5 py-3 text-slate-600">
-                          {u.role === 'PARTNER_AGENCY'
-                            ? u.agencyName || u.agencyId || 'Partner Agency'
-                            : 'Gesgar Internal'}
+                          {u.role === 'PARTNER_AGENCY' ? (
+                            <span className="inline-flex items-center gap-2">
+                              <PartnerAgencyLogo
+                                agencyId={u.agencyId}
+                                name={u.agencyName || u.agencyId || 'Partner Agency'}
+                                logoUrl={u.agencyLogoUrl}
+                                size="xs"
+                              />
+                              <span>{u.agencyName || u.agencyId || 'Partner Agency'}</span>
+                            </span>
+                          ) : (
+                            'Gesgar Internal'
+                          )}
                         </td>
                         <td className="px-5 py-3 font-mono tabular-nums text-slate-500 whitespace-nowrap">
                           {formatDateTime(u.lastLoginAt)}

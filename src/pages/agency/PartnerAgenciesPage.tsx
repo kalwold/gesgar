@@ -5,16 +5,18 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import axios from 'axios';
 import {
-  Building2,
   CheckCircle2,
   Copy,
   Pencil,
   Plus,
+  RotateCcw,
   Search,
+  Upload,
   X,
 } from 'lucide-react';
 import { agenciesApi } from '../../api/services';
 import { useAuth } from '../../auth/AuthContext';
+import { PartnerAgencyLogo } from '../../components/PartnerAgencyLogo';
 import { useToast } from '../../components/ToastContext';
 import type { PartnerAgency, PartnerAgencyStatus } from '../../types';
 
@@ -96,6 +98,35 @@ export function PartnerAgenciesPage() {
   const [selectedAgencyId, setSelectedAgencyId] = useState<string | null>(null);
   const [createPartnerOpen, setCreatePartnerOpen] = useState(false);
   const [editingAgency, setEditingAgency] = useState<PartnerAgency | null>(null);
+  const [createLogoUrl, setCreateLogoUrl] = useState<string>('');
+  const [editLogoUrl, setEditLogoUrl] = useState<string>('');
+
+  const handleLogoFileSelect = (file: File | undefined, onLoaded: (dataUri: string) => void) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      pushToast({
+        variant: 'error',
+        title: 'Invalid logo file',
+        description: 'Please upload a PNG, JPG, WebP, or SVG image.',
+      });
+      return;
+    }
+    if (file.size > 1.5 * 1024 * 1024) {
+      pushToast({
+        variant: 'error',
+        title: 'Logo file too large',
+        description: 'Partner agency logo must be 1.5 MB or smaller.',
+      });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onLoaded(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   const { data: agencies, isLoading, isError, refetch } = useQuery({
     queryKey: ['partner-agencies'],
@@ -183,8 +214,10 @@ export function PartnerAgenciesPage() {
   });
 
   const selectedPartnerCategories = watchPartner('allowedCategories');
+  const createAgencyName = watchPartner('name');
   const provisionLoginEnabled = watchPartner('provisionLogin');
   const selectedEditCategories = watchEdit('allowedCategories') || [];
+  const editAgencyName = watchEdit('name');
 
   const togglePartnerCategory = (category: string) => {
     const exists = selectedPartnerCategories.includes(category);
@@ -204,6 +237,7 @@ export function PartnerAgenciesPage() {
 
   const openEditModal = (ag: PartnerAgency) => {
     setEditingAgency(ag);
+    setEditLogoUrl(ag.logoUrl || '');
     resetEdit({
       name: ag.name,
       country: ag.country,
@@ -254,6 +288,7 @@ export function PartnerAgenciesPage() {
         contactPerson: values.contactPerson.trim(),
         contactEmail: values.contactEmail.trim(),
         contactPhone: values.contactPhone?.trim() || undefined,
+        logoUrl: createLogoUrl || undefined,
         allowedCountries: allowedCountries.length > 0 ? allowedCountries : [values.country.trim()],
         allowedCategories: values.allowedCategories,
         initialUserPassword:
@@ -276,6 +311,7 @@ export function PartnerAgenciesPage() {
         void queryClient.invalidateQueries({ queryKey: ['system-users'] });
       }
       setCreatePartnerOpen(false);
+      setCreateLogoUrl('');
       resetPartner();
     },
     onError: (err) => {
@@ -302,6 +338,7 @@ export function PartnerAgenciesPage() {
         contactPerson: values.contactPerson.trim(),
         contactEmail: values.contactEmail.trim(),
         contactPhone: values.contactPhone?.trim() || '',
+        logoUrl: editLogoUrl ? editLogoUrl : null,
         allowedCountries: allowedCountries.length > 0 ? allowedCountries : [values.country.trim()],
         allowedCategories: values.allowedCategories,
       });
@@ -314,7 +351,10 @@ export function PartnerAgenciesPage() {
       });
       void queryClient.invalidateQueries({ queryKey: ['partner-agencies'] });
       void queryClient.invalidateQueries({ queryKey: ['system-users'] });
+      void queryClient.invalidateQueries({ queryKey: ['applicants'] });
+      void queryClient.invalidateQueries({ queryKey: ['applicant'] });
       setEditingAgency(null);
+      setEditLogoUrl('');
     },
     onError: () => {
       pushToast({ variant: 'error', title: 'Failed to update partner agency' });
@@ -456,16 +496,23 @@ export function PartnerAgenciesPage() {
                 className="bg-white border border-slate-200 rounded-lg overflow-hidden"
               >
                 <div className="p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-200">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <Building2 className="w-4 h-4 text-brand-700 shrink-0" />
-                      <h2 className="text-base font-semibold text-slate-900">{agency.name}</h2>
-                      <span
-                        className={`px-2 py-0.5 rounded border text-xs font-medium ${statusMeta.style}`}
-                      >
-                        {statusMeta.label}
-                      </span>
-                    </div>
+                  <div className="flex items-start gap-3.5">
+                    <PartnerAgencyLogo
+                      agencyId={agency.id}
+                      name={agency.name}
+                      logoUrl={agency.logoUrl}
+                      size="lg"
+                      className="mt-0.5"
+                    />
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <h2 className="text-base font-semibold text-slate-900">{agency.name}</h2>
+                        <span
+                          className={`px-2 py-0.5 rounded border text-xs font-medium ${statusMeta.style}`}
+                        >
+                          {statusMeta.label}
+                        </span>
+                      </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                       <span className="font-mono">{agency.registrationNumber}</span>
                       <span aria-hidden="true">·</span>
@@ -476,10 +523,11 @@ export function PartnerAgenciesPage() {
                         {agency.contactPhone ? ` · ${agency.contactPhone}` : ''}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-600 pt-1">
-                      Access Scope: {agency.allowedCountries.join(', ')} · Categories:{' '}
-                      {agency.allowedCategories.join(', ')}
-                    </p>
+                      <p className="text-xs text-slate-600 pt-1">
+                        Access Scope: {agency.allowedCountries.join(', ')} · Categories:{' '}
+                        {agency.allowedCategories.join(', ')}
+                      </p>
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-6 shrink-0">
@@ -610,7 +658,10 @@ export function PartnerAgenciesPage() {
               </h3>
               <button
                 type="button"
-                onClick={() => setCreatePartnerOpen(false)}
+                onClick={() => {
+                  setCreatePartnerOpen(false);
+                  setCreateLogoUrl('');
+                }}
                 className="p-1 text-slate-500 hover:text-slate-800"
                 aria-label="Close modal"
               >
@@ -622,6 +673,47 @@ export function PartnerAgenciesPage() {
               onSubmit={handleSubmitPartner((vals) => createPartnerMutation.mutate(vals))}
               className="p-5 space-y-4"
             >
+              <div className="flex items-center justify-between gap-4 p-3 rounded-md border border-slate-200 bg-slate-50/70">
+                <div className="flex items-center gap-3 min-w-0">
+                  <PartnerAgencyLogo
+                    name={createAgencyName || 'Partner Agency'}
+                    logoUrl={createLogoUrl || undefined}
+                    size="lg"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-slate-800">Partner Agency Logo</p>
+                    <p className="text-[11px] text-slate-500">
+                      Optional PNG, JPG, SVG, or WebP (max 1.5 MB). Default crest used if omitted.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer whitespace-nowrap">
+                    <Upload className="w-3.5 h-3.5" />
+                    {createLogoUrl ? 'Replace' : 'Upload Logo'}
+                    <input
+                      type="file"
+                      accept=".png,.jpg,.jpeg,.webp,.svg,image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        handleLogoFileSelect(e.target.files?.[0], setCreateLogoUrl);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {createLogoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setCreateLogoUrl('')}
+                      className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900"
+                      title="Remove uploaded logo"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Reset
+                    </button>
+                  )}
+                </div>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -798,7 +890,10 @@ export function PartnerAgenciesPage() {
               <div className="pt-3 border-t border-slate-200 flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setCreatePartnerOpen(false)}
+                  onClick={() => {
+                    setCreatePartnerOpen(false);
+                    setCreateLogoUrl('');
+                  }}
                   className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md"
                 >
                   Cancel
@@ -846,6 +941,47 @@ export function PartnerAgenciesPage() {
               )}
               className="p-5 space-y-4"
             >
+              <div className="flex items-center justify-between gap-4 p-3 rounded-md border border-slate-200 bg-slate-50/70">
+                <div className="flex items-center gap-3 min-w-0">
+                  <PartnerAgencyLogo
+                    agencyId={editingAgency.id}
+                    name={editAgencyName || editingAgency.name}
+                    logoUrl={editLogoUrl || undefined}
+                    size="lg"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-slate-800">Partner Agency Logo</p>
+                    <p className="text-[11px] text-slate-500">
+                      {editLogoUrl ? 'Custom logo active' : 'Using default accredited partner crest'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer whitespace-nowrap">
+                    <Upload className="w-3.5 h-3.5" />
+                    {editLogoUrl ? 'Replace' : 'Upload Logo'}
+                    <input
+                      type="file"
+                      accept=".png,.jpg,.jpeg,.webp,.svg,image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        handleLogoFileSelect(e.target.files?.[0], setEditLogoUrl);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {editLogoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setEditLogoUrl('')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 border border-slate-200 rounded-md bg-white whitespace-nowrap"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Default Crest
+                    </button>
+                  )}
+                </div>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">

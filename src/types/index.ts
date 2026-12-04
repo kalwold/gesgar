@@ -34,6 +34,7 @@ export interface AuthUser {
   role: UserRole;
   agencyId?: string;
   agencyName?: string;
+  agencyLogoUrl?: string;
 }
 
 export interface LoginRequest {
@@ -63,6 +64,7 @@ export interface RegisterPartnerRequest {
   registrationNumber: string;
   country: string;
   contactPhone?: string;
+  logoUrl?: string;
   allowedCountries: string[];
   allowedCategories: string[];
 }
@@ -74,6 +76,7 @@ export interface CreatePartnerAgencyRequest {
   contactPerson: string;
   contactEmail: string;
   contactPhone?: string;
+  logoUrl?: string;
   allowedCountries: string[];
   allowedCategories: string[];
   initialUserPassword?: string;
@@ -85,6 +88,7 @@ export interface UpdatePartnerAgencyRequest {
   contactPerson?: string;
   contactEmail?: string;
   contactPhone?: string;
+  logoUrl?: string | null;
   allowedCountries?: string[];
   allowedCategories?: string[];
 }
@@ -172,6 +176,7 @@ export interface Applicant {
   holdExpiresAt?: string | null;
   pickedByAgencyId?: string | null;
   pickedByAgencyName?: string | null;
+  assignedAgencyLogoUrl?: string | null;
   partnerPickStage?: PartnerPickStage | null;
   interviewRequestedAt?: string | null;
   interviewNotes?: string | null;
@@ -262,6 +267,7 @@ export interface PartnerAgency {
   contactPerson: string;
   contactEmail: string;
   contactPhone?: string;
+  logoUrl?: string;
   allowedCountries: string[];
   allowedCategories: string[];
   activeHoldsCount: number;

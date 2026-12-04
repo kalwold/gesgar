@@ -3,6 +3,7 @@ import { LogOut } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { NotificationBell } from '../components/NotificationBell';
+import { PartnerAgencyLogo } from '../components/PartnerAgencyLogo';
 
 export function PartnerPortalLayout() {
   const { user, logout } = useAuth();
@@ -48,9 +49,17 @@ export function PartnerPortalLayout() {
           {/* Zone 3: Account action & notifications */}
           <div className="flex items-center gap-3 shrink-0">
             <NotificationBell />
-            <span className="hidden md:inline text-xs text-slate-500 whitespace-nowrap truncate max-w-[220px]">
-              {user?.agencyName || user?.fullName}
-            </span>
+            <div className="hidden md:inline-flex items-center gap-2 max-w-[240px]">
+              <PartnerAgencyLogo
+                agencyId={user?.agencyId}
+                name={user?.agencyName || user?.fullName}
+                logoUrl={user?.agencyLogoUrl}
+                size="xs"
+              />
+              <span className="text-xs font-medium text-slate-700 whitespace-nowrap truncate">
+                {user?.agencyName || user?.fullName}
+              </span>
+            </div>
             <button
               type="button"
               onClick={() => void logout()}
