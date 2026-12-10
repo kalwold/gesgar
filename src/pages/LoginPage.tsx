@@ -124,13 +124,13 @@ export function LoginPage() {
             </p>
           </div>
 
-          <div className="mt-10 pt-6 border-t border-slate-800 space-y-3">
+          {/* <div className="mt-10 pt-6 border-t border-slate-800 space-y-3">
             <p className="text-xs font-medium text-slate-400">Role-Scoped Portals</p>
             <div className="space-y-2 text-xs text-slate-300">
               <p>Internal Agency — Housemaid passport, visa, and medical clearance verification</p>
               <p>Partner Agency — Exclusive domestic candidate pool, intro videos, and atomic picks</p>
             </div>
-          </div>
+          </div> */}
         </div>
 
         {/* Right sign-in form */}
@@ -196,7 +196,7 @@ export function LoginPage() {
             </button>
           </form>
 
-          <div className="mt-4 flex items-center justify-between text-xs text-slate-600">
+          {/* <div className="mt-4 flex items-center justify-between text-xs text-slate-600">
             <span>New overseas recruitment partner?</span>
             <Link
               to="/register"
@@ -204,10 +204,10 @@ export function LoginPage() {
             >
               Register a Partner Agency
             </Link>
-          </div>
+          </div> */}
 
           {/* Role quick access for evaluation */}
-          <div className="mt-7 pt-6 border-t border-slate-200">
+          {/* <div className="mt-7 pt-6 border-t border-slate-200">
             <div className="flex items-center justify-between gap-2 mb-3">
               <p className="text-xs font-medium text-slate-600">Quick Role Access (click to sign in)</p>
               <span className="text-[11px] text-slate-500 font-mono">Pass: Password123!</span>
@@ -227,7 +227,7 @@ export function LoginPage() {
                 </button>
               ))}
             </div>
-          </div>
+          </div> */}
         </div>
       </div>
     </div>
