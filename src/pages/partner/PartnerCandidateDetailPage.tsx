@@ -13,7 +13,9 @@ import {
   RefreshCw,
   ShieldCheck,
   X,
+  QrCode,
 } from 'lucide-react';
+import { ApplicantQrModal } from '../../components/ApplicantQrModal';
 import { documentsApi, partnerApi } from '../../api/services';
 import { PresignedImage } from '../../components/PresignedImage';
 import { PresignedMediaModal } from '../../components/PresignedMediaModal';
@@ -26,7 +28,7 @@ export function PartnerCandidateDetailPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { pushToast } = useToast();
-
+const [qrOpen, setQrOpen] = useState(false);
   const [previewDoc, setPreviewDoc] = useState<ApplicantDocument | null>(null);
   const [pickModalOpen, setPickModalOpen] = useState(false);
   const [pickMode, setPickMode] = useState<'HOLD' | 'PICK'>('HOLD');
@@ -42,6 +44,8 @@ export function PartnerCandidateDetailPage() {
     enabled: Boolean(id),
     retry: false,
   });
+
+  console.log('candidate detail', candidate, isLoading, isError);
 
   // On-demand short-lived presigned URL for embedded Intro Video
   const {
@@ -232,6 +236,15 @@ export function PartnerCandidateDetailPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+               <button
+            type="button"
+            onClick={() => setQrOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium text-[#7d6e2c] bg-[#9f8e3e]/10 border border-[#9f8e3e]/35 rounded-md hover:bg-[#9f8e3e]/20 whitespace-nowrap shrink-0"
+          >
+            <QrCode className="w-3.5 h-3.5 text-[#9f8e3e]" />
+            QR Pass
+          </button>
+
           <button
             type="button"
             disabled={isLocked}
@@ -518,7 +531,7 @@ export function PartnerCandidateDetailPage() {
           </div>
         </div>
       )}
-
+<ApplicantQrModal applicant={qrOpen ? candidate : null} onClose={() => setQrOpen(false)} />
       <PresignedMediaModal document={previewDoc} onClose={() => setPreviewDoc(null)} />
     </div>
   );

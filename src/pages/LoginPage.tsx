@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { AlertCircle, ArrowRight, Lock, Mail } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
@@ -16,32 +16,6 @@ const loginSchema = z.object({
 
 type LoginFormValues = z.infer<typeof loginSchema>;
 
-const DEMO_ACCOUNTS = [
-  {
-    label: 'Agency Admin',
-    roleDetail: 'Full housekeeping ops & quotas',
-    email: 'admin@meridianmobility.org',
-    password: 'Password123!',
-  },
-  {
-    label: 'Operations Staff',
-    roleDetail: 'Document & medical clearance screening',
-    email: 'staff@meridianmobility.org',
-    password: 'Password123!',
-  },
-  {
-    label: 'Partner: Al-Zahra Domestic',
-    roleDetail: 'UAE & Saudi Arabia household staffing',
-    email: 'recruit@alzahradomestic.ae',
-    password: 'Password123!',
-  },
-  {
-    label: 'Partner: EuroHome Staffing',
-    roleDetail: 'Singapore, Cyprus & EU housekeeping',
-    email: 'talent@eurohomestaffing.com',
-    password: 'Password123!',
-  },
-];
 
 function getLoginErrorMessage(err: unknown): string {
   if (axios.isAxiosError(err)) {
@@ -64,6 +38,12 @@ export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const [serverError, setServerError] = useState<string | null>(null);
+ const location = useLocation();
+ const fromState = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from;
+  const redirectTarget =
+    fromState?.pathname && fromState.pathname !== '/login'
+      ? `${fromState.pathname}${fromState.search || ''}`
+      : null;
 
   const {
     register,
@@ -79,6 +59,10 @@ export function LoginPage() {
   });
 
   const routeAfterLogin = (user: AuthUser) => {
+       if (redirectTarget) {
+      navigate(redirectTarget, { replace: true });
+      return;
+    }
     if (user.role === 'PARTNER_AGENCY') {
       navigate('/partner/candidates', { replace: true });
     } else {

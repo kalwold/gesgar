@@ -7,7 +7,7 @@ import { z } from 'zod';
 import axios from 'axios';
 import {
   CheckCircle2,
-  FileText,
+  QrCode,
   FileUp,
   Loader2,
   Plus,
@@ -21,6 +21,7 @@ import { ExpiryAlertInline, PlacementStatusTag } from '../../components/StatusIn
 import { TableRowSkeleton } from '../../components/Skeletons';
 import { useToast } from '../../components/ToastContext';
 import type { ApiErrorResponse, ParsedCvData, PlacementStatus } from '../../types';
+import { ApplicantQrModal, type QrApplicantSummary } from '../../components/ApplicantQrModal';
 
 const SAMPLE_GESGAR_CV_URL = '/assets/aistudio/S6090_ZEMZEM_JEILAN_MUKANNED_961d6509.pdf';
 
@@ -90,6 +91,7 @@ export function ApplicantsDirectoryPage() {
   const [verificationState, setVerificationState] = useState<
     'ALL' | 'FULLY_VERIFIED' | 'PENDING_DOCS' | 'HAS_REJECTED'
   >('ALL');
+    const [qrApplicant, setQrApplicant] = useState<QrApplicantSummary | null>(null);
   const [expiringOnly, setExpiringOnly] = useState(searchParams.get('expiring') === 'true');
   const [managedBy, setManagedBy] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -162,6 +164,7 @@ export function ApplicantsDirectoryPage() {
   });
 
   const applyParsedCvToForm = (parsed: ParsedCvData, file: File) => {
+    console.log('Parsed CV data:', parsed);
     reset({
       referenceCode: parsed.referenceCode || '',
       fullName: parsed.fullName || '',
@@ -444,11 +447,16 @@ export function ApplicantsDirectoryPage() {
       resetModalState();
       setIsModalOpen(false);
     },
-    onError: () => {
+    onError: (e) => {
+      const message = axios.isAxiosError(e)
+    ? e.response?.data?.message
+    : undefined;
+
       pushToast({
         variant: 'error',
         title: 'Registration failed',
-        description: 'Could not register applicant. Verify all required fields and try again.',
+        //description: 'Could not register applicant. Verify all required fields and try again.',
+      description: message || 'Could not register applicant. Verify all required fields and try again.',
       });
     },
   });
@@ -763,12 +771,23 @@ export function ApplicantsDirectoryPage() {
                       </td>
                     )}
                     <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setQrApplicant(app)}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[#7d6e2c] bg-[#9f8e3e]/10 hover:bg-[#9f8e3e]/20 border border-[#9f8e3e]/30 rounded whitespace-nowrap"
+                          title={`Download branded QR for ${app.fullName}`}
+                        >
+                          <QrCode className="w-3.5 h-3.5 text-[#9f8e3e]" />
+                          QR
+                        </button>
                       <Link
                         to={`/agency/applicants/${app.id}`}
                         className="inline-flex items-center px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50 border border-slate-200 rounded"
                       >
                         Vault &amp; Profile
                       </Link>
+                    </div>
                     </td>
                   </tr>
                 ))
@@ -821,7 +840,7 @@ export function ApplicantsDirectoryPage() {
                       </p>
                     </div>
                   </div>
-                  <button
+                  {/* <button
                     type="button"
                     disabled={isParsingCv}
                     onClick={() => void handleLoadSampleCv()}
@@ -829,7 +848,7 @@ export function ApplicantsDirectoryPage() {
                   >
                     <FileText className="w-3.5 h-3.5" />
                     Try Sample CV (S6090)
-                  </button>
+                  </button> */}
                 </div>
 
                 <div
@@ -1292,6 +1311,7 @@ export function ApplicantsDirectoryPage() {
           </div>
         </div>
       )}
+      <ApplicantQrModal applicant={qrApplicant} onClose={() => setQrApplicant(null)} />
     </div>
   );
 }

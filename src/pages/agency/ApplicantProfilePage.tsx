@@ -11,6 +11,7 @@ import {
   Clock,
   FileCheck2,
   Save,
+  QrCode,
 } from 'lucide-react';
 import { applicantsApi, documentsApi } from '../../api/services';
 import { DocumentVaultTab } from '../../components/DocumentVaultTab';
@@ -21,6 +22,7 @@ import { ExpiryAlertInline, PlacementStatusTag } from '../../components/StatusIn
 import { useToast } from '../../components/ToastContext';
 import { evaluateExpiry, formatDateTime } from '../../utils/dateUtils';
 import type { ApplicantDocument, ParsedCvData, PlacementStatus } from '../../types';
+import { ApplicantQrModal } from '../../components/ApplicantQrModal';
 
 const STAGE_ORDER: PlacementStatus[] = [
   'REGISTERED',
@@ -73,6 +75,7 @@ export function ApplicantProfilePage() {
   const [activeTab, setActiveTab] = useState<'info' | 'vault' | 'timeline'>('vault');
   const [previewDoc, setPreviewDoc] = useState<ApplicantDocument | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
 
   const { data: applicant, isLoading, isError, refetch } = useQuery({
     queryKey: ['applicant', id],
@@ -315,11 +318,10 @@ export function ApplicantProfilePage() {
       {/* Expiring / Expired Passport or Visa Alert Banner */}
       {hasExpiryAlert && (
         <div
-          className={`p-3.5 rounded-lg border flex flex-wrap items-center justify-between gap-3 ${
-            passportEval.severity === 'EXPIRED' || visaEval.severity === 'EXPIRED'
+          className={`p-3.5 rounded-lg border flex flex-wrap items-center justify-between gap-3 ${passportEval.severity === 'EXPIRED' || visaEval.severity === 'EXPIRED'
               ? 'bg-red-50 border-red-200 text-red-900'
               : 'bg-amber-50 border-amber-200 text-amber-900'
-          }`}
+            }`}
         >
           <div className="flex items-center gap-2.5 text-xs font-medium">
             <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -394,6 +396,14 @@ export function ApplicantProfilePage() {
 
         {/* Status Transition Control */}
         <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => setQrOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#7d6e2c] bg-[#9f8e3e]/10 border border-[#9f8e3e]/35 rounded-md hover:bg-[#9f8e3e]/20 transition-colors whitespace-nowrap shrink-0"
+          >
+            <QrCode className="w-3.5 h-3.5 text-[#9f8e3e]" />
+            Branded QR
+          </button>
           <div>
             <label htmlFor="stage-select" className="block text-[11px] font-medium text-slate-500 mb-1">
               Transition Stage
@@ -423,33 +433,30 @@ export function ApplicantProfilePage() {
         <button
           type="button"
           onClick={() => setActiveTab('vault')}
-          className={`pb-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-            activeTab === 'vault'
+          className={`pb-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${activeTab === 'vault'
               ? 'border-[#9f8e3e] text-slate-900'
               : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
+            }`}
         >
           Documents &amp; Media Vault ({applicant.documents?.length ?? 0})
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('info')}
-          className={`pb-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-            activeTab === 'info'
+          className={`pb-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${activeTab === 'info'
               ? 'border-[#9f8e3e] text-slate-900'
               : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
+            }`}
         >
           Personal &amp; Job Info
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('timeline')}
-          className={`pb-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-            activeTab === 'timeline'
+          className={`pb-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${activeTab === 'timeline'
               ? 'border-[#9f8e3e] text-slate-900'
               : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
+            }`}
         >
           Placement Timeline &amp; Audit Log ({applicant.auditLog?.length ?? 0})
         </button>
@@ -903,13 +910,12 @@ export function ApplicantProfilePage() {
                 return (
                   <div
                     key={stage}
-                    className={`p-3 rounded-md border text-xs ${
-                      isCurrent
+                    className={`p-3 rounded-md border text-xs ${isCurrent
                         ? 'border-brand-500 bg-brand-50 text-brand-900 font-semibold'
                         : isDone
                           ? 'border-emerald-200 bg-emerald-50/60 text-emerald-900'
                           : 'border-slate-200 bg-slate-50 text-slate-500'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center justify-between mb-1">
                       <span className="font-mono tabular-nums text-[11px]">0{idx + 1}</span>
@@ -961,6 +967,7 @@ export function ApplicantProfilePage() {
           </div>
         </div>
       )}
+      <ApplicantQrModal applicant={qrOpen ? applicant : null} onClose={() => setQrOpen(false)} />
 
       <PresignedMediaModal document={previewDoc} onClose={() => setPreviewDoc(null)} />
     </div>

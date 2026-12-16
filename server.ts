@@ -760,7 +760,7 @@ async function extractApplicantFromCv(params: {
       ? extractPortraitPhotoFromPdf(Buffer.from(params.dataBase64, 'base64'), params.fileName)
       : Promise.resolve(null);
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.API_KEY;
   if (!apiKey) {
     if (params.mimeType === 'application/pdf') {
       const [pdfParsed, extractedPhoto] = await Promise.all([
@@ -775,10 +775,10 @@ async function extractApplicantFromCv(params: {
       }
     }
     const err = new Error(
-      'Gemini API key is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets to extract scanned image CVs.',
+      ' API key is not configured on the server. Add API_KEY in Settings > Secrets to extract scanned image CVs.',
     ) as Error & { status?: number; code?: string };
     err.status = 503;
-    err.code = 'GEMINI_API_KEY_MISSING';
+    err.code = 'API_KEY_MISSING';
     throw err;
   }
 
@@ -805,7 +805,7 @@ Rules:
 
   const [response, extractedPhoto] = await Promise.all([
     ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
+      model: '-4-hydrogen',
       contents: {
         parts: [
           {
@@ -1088,13 +1088,13 @@ async function extractTravelDocumentMetadata(params: {
     }
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.API_KEY;
   if (!apiKey) {
     const err = new Error(
-      'Gemini API key is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets to read expiry dates from scanned images.',
+      ' API key is not configured on the server. Add API_KEY in Settings > Secrets to read expiry dates from scanned images.',
     ) as Error & { status?: number; code?: string };
     err.status = 503;
-    err.code = 'GEMINI_API_KEY_MISSING';
+    err.code = 'API_KEY_MISSING';
     throw err;
   }
 
@@ -1119,7 +1119,7 @@ Rules:
 4. Extract documentNumber (Visa No. for visas, or Passport No. for passports), passportNumber, holderName, nationality, issuingAuthority, and durationOfStay if visible. Leave absent fields null or omitted.`;
 
   const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
+    model: '-4-hydrogen',
     contents: {
       parts: [
         {

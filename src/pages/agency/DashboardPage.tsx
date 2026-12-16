@@ -10,6 +10,8 @@ export function DashboardPage() {
     queryFn: dashboardApi.getSummary,
   });
 
+
+  console.log("data: ", data)
   if (isLoading) {
     return (
       <div className="space-y-6">

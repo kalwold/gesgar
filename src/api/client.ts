@@ -3,6 +3,11 @@ import type { AuthResponse } from '../types';
 
 const baseURL = import.meta.env.VITE_API_BASE_URL || '';
 
+/** Storage URLs from the API are root-relative; point them at the API origin when it differs from the page. */
+export function resolveApiUrl(url: string): string {
+  return url.startsWith('/') ? `${baseURL}${url}` : url;
+}
+
 // In-memory JWT access token store (never stored in localStorage/sessionStorage)
 let inMemoryAccessToken: string | null = null;
 let onAuthExpiredHandler: (() => void) | null = null;

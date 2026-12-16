@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { use, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -55,6 +55,7 @@ function HoldCountdown({ targetIso }: { targetIso?: string | null }) {
 export function PartnerMyPicksPage() {
   const { pushToast } = useToast();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState<TabKey>('HOLDS');
   const [interviewTarget, setInterviewTarget] = useState<PartnerPickRecord | null>(null);
@@ -285,6 +286,17 @@ export function PartnerMyPicksPage() {
                     >
                       <FileText className="w-3.5 h-3.5" />
                       Preview CV
+                    </button>
+                  )}
+
+                   {applicant && (
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/partner/candidates/${applicant.id}`)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      View Details
                     </button>
                   )}
 

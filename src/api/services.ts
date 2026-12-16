@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { apiClient, getAccessToken } from './client';
+import { apiClient, getAccessToken, resolveApiUrl } from './client';
 import type {
   Applicant,
   ApplicantDocument,
@@ -139,6 +139,9 @@ export const applicantsApi = {
     const { data } = await apiClient.post<ParsedCvData>(`/api/documents/${documentId}/parse-cv`);
     return data;
   },
+  getPublicSummary: async (id: string): Promise<Applicant> => {
+    return apiClient.get(`/api/public/applicants/${id}`).then((res) => res.data);
+  },
 };
 
 export const documentsApi = {
@@ -152,7 +155,7 @@ export const documentsApi = {
     onProgress: (percent: number) => void,
   ): Promise<void> => {
     const token = getAccessToken();
-    await axios.put(uploadUrl, file, {
+    await axios.put(resolveApiUrl(uploadUrl), file, {
       headers: {
         'Content-Type': file.type || 'application/octet-stream',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -179,7 +182,7 @@ export const documentsApi = {
     const { data } = await apiClient.get<PresignedUrlResponse>(`/api/documents/${documentId}/presigned-url`, {
       params: options,
     });
-    return data;
+    return { ...data, url: resolveApiUrl(data.url) };
   },
   verifyDocument: async (
     documentId: string,
